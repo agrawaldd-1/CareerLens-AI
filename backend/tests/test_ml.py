@@ -326,7 +326,7 @@ def test_lightweight_onnx_profile_and_parity():
     assert mgr.serving_profile == "lightweight"
     assert mgr.runtime_engine == "onnxruntime"
     assert mgr.quantization_precision == "int8"
-    assert mgr.model_variant == "distilbert-onnx-int8"
+    assert mgr.model_variant == "distilbert-onnx-int8-per-channel-gather"
     assert mgr.available_classifiers() == ["distilbert"]
 
     # Unavailable classifiers in lightweight profile must raise RuntimeError (HTTP 503)
@@ -343,3 +343,17 @@ def test_lightweight_onnx_profile_and_parity():
         assert res["predicted_category"] == exp["predicted_category"]
         assert abs(res["confidence"] - exp["confidence"]) <= 1e-3
         assert res["model_used"] == "distilbert_onnx_int8"
+
+
+def test_provision_from_zip_rejects_bad_sha256():
+    root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    if root_dir not in sys.path:
+        sys.path.insert(0, root_dir)
+    from scripts.provision_artifacts import provision_from_zip
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        dummy_zip = os.path.join(tmpdir, "bad.zip")
+        with open(dummy_zip, "wb") as f:
+            f.write(b"not-a-zip")
+        with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
+            provision_from_zip(dummy_zip, os.path.join(tmpdir, "out"), "0" * 64)
