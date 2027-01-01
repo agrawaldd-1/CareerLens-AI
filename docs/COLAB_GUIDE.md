@@ -21,3 +21,9 @@
    .\backend\.venv\Scripts\python.exe scripts\verify_inference_parity.py
    ```
 3. Start the FastAPI backend and verify `GET /ready` reports `"model_ready": true, "is_smoke_artifact": false, "training_status": "COMPLETED"`.
+
+## 4. Section 18: Lightweight ONNX INT8 Evaluation Audit (No Retraining)
+1. Upload `backend/careerlens_artifacts_lightweight.zip` (`SHA-256: 911afd289b68e31ee6ef8235175a01ab9c0f086bcbec3193beefe5fbbb4f2efa`) to Google Drive at `MyDrive/CareerLens_AI/careerlens_artifacts_lightweight.zip` alongside `careerlens_artifacts.zip`.
+2. Open `notebooks/CareerLens_AI.ipynb` in a fresh Google Colab runtime (with Kaggle credentials configured for `snehaanbhawal/resume-dataset`).
+3. Execute **only the Section 18 code cell** (it installs any missing packages, verifies both ZIP hashes and all manifest checksums, reproduces `Train=1771, Validation=356, Test=354`, compares PyTorch DistilBERT vs. the exact `distilbert_int8.onnx`, enforces the quality gates, and runs held-out test evaluation if gates pass).
+4. Inspect `MyDrive/CareerLens_AI/optimization_evaluation.json` for the final validation/test metrics.
