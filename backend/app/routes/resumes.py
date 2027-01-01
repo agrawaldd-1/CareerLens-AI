@@ -35,6 +35,7 @@ def _serialize_resume(doc: dict) -> ResumeResponse:
         entities=doc.get("entities", {}),
         predicted_category=doc.get("predicted_category"),
         classification_confidence=doc.get("classification_confidence"),
+        top_predictions=doc.get("top_predictions", []),
         low_confidence_warning=doc.get("low_confidence_warning", False),
         model_version=doc.get("model_version", "untrained"),
         created_at=doc["created_at"],
@@ -57,6 +58,7 @@ async def upload_resume(
 
     predicted_category = None
     confidence = None
+    top_predictions = []
     low_conf = False
     model_version = artifact_manager.model_version
 
@@ -65,6 +67,7 @@ async def upload_resume(
             cls_res = artifact_manager.classify_resume(text)
             predicted_category = cls_res["predicted_category"]
             confidence = cls_res["confidence"]
+            top_predictions = cls_res.get("top_predictions", [])
             low_conf = cls_res["low_confidence_warning"]
         except RuntimeError:
             pass
@@ -80,6 +83,7 @@ async def upload_resume(
         "entities": entities,
         "predicted_category": predicted_category,
         "classification_confidence": confidence,
+        "top_predictions": top_predictions,
         "low_confidence_warning": low_conf,
         "model_version": model_version,
         "created_at": now,
