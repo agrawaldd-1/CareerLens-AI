@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: careerlens-ai-api
+    runtime: python
+    plan: free
+    rootDir: .
+    buildCommand: pip install --no-cache-dir -r backend/requirements-lightweight.txt
+    startCommand: >-
+      python scripts/provision_artifacts.py &&
+      uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: INFERENCE_PROFILE
+        value: lightweight
+      - key: ARTIFACTS_DIR
+        value: backend/artifacts_lightweight
+      - key: ARTIFACTS_DOWNLOAD_URL
+        sync: false
+      - key: ARTIFACTS_ZIP_SHA256
+        value: 9319983d7bac9435e1fe1dcadaf4e5e2d4e92b97d892379dd7e8349d780f6978
+      - key: ONNX_ENABLE_CPU_MEM_ARENA
+        value: "false"
+      - key: ONNX_ENABLE_MEM_PATTERN
+        value: "false"
+      - key: ONNX_INTRA_OP_THREADS
+        value: "1"
+      - key: ONNX_INTER_OP_THREADS
+        value: "1"
+      - key: MAX_CONCURRENT_INFERENCES
+        value: "1"
+      - key: LOAD_PRETRAINED_SBERT
+        value: "false"
+      - key: GEMINI_ENABLED
+        value: "false"
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: careerlens_ai
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: JWT_EXPIRE_MINUTES
+        value: "60"
+      - key: ALLOWED_ORIGINS
+        sync: false
