@@ -10,7 +10,7 @@
 |---|---:|---:|---:|---:|---:|---|
 | `int8_matmul_gemm` | 132.97 | 1.92x | 3/3 | 0.03189 | 28.52 | Baseline |
 | `int8_matmul_gemm_gather` | 64.78 | 3.94x | 3/3 | 0.03631 | 33.81 | Viable |
-| **`int8_per_channel_gather`** | **64.989** | **3.93x** | **3/3** | **0.03030** | **21.05–35.40** | **SELECTED** |
+| **`int8_per_channel_gather`** | **64.989** | **3.93x** | 3/3 (probes) | 0.03030 | 21.05–35.40 | **REJECTED (Colab Val: 2.81% acc, 0.39% F1, 3.09% agree)** |
 | `int4_matmul_only` | 115.71 | 2.21x | 2/3 (FAIL) | 0.05097 | 145.17 | Rejected |
 | `mixed_int4_matmul_int8_gather` | 47.52 | 5.38x | 2/3 (FAIL) | 0.05150 | 117.95 | Rejected |
 
@@ -25,6 +25,8 @@
   - After 4× concurrent 512-token classifications (serialized): `254.6 MB` RSS (**`334.0 MB` peak**)
   - After complete Resume–JD analysis (`26.3 ms`, `tfidf-cosine-fallback`): `254.9 MB` RSS (**`334.0 MB` peak**, `443.0 MB` private)
 
-## 4. Limitations & Colab Validation Gate
-- **Windows vs. Linux:** This host has no non-Docker Linux distro (WSL2 only lists `docker-desktop`), so `334.0 MB` Peak RSS is a preliminary Windows measurement; Linux cgroup RSS must be confirmed on Render.
-- **Full-Dataset Accuracy Gate:** `snehaanbhawal/resume-dataset` is not cached locally without Kaggle credentials; run Section 18 of `notebooks/CareerLens_AI.ipynb` in Colab to verify `val_acc_drop <= 0.02`, `val_macro_f1_drop <= 0.02`, and `top1_agreement >= 0.95` on the complete `Validation=356` and `Test=354` splits.
+## 4. Colab Validation Audit Result (356 Samples) — `Gather` INT8 Rejected
+- **Original PyTorch DistilBERT:** Val Accuracy = `83.71%`, Val Macro F1 = `75.55%`
+- **`int8_per_channel_gather` (`v1.2.0-lightweight`):** Val Accuracy = **`2.81%`**, Val Macro F1 = **`0.39%`**, Top-1 Agreement = **`3.09%`** → **ALL QUALITY GATES FAILED (REJECTED FOR DEPLOYMENT).**
+- **Diagnostics:** `HF vs lightweight tokenizer agreement: 20/20`, `ONNX prediction agreement using HF tokens: 0/20` (collapse into `HEALTHCARE` and `APPAREL` across all graph optimization levels), confirming `Gather` quantization corrupted embedding lookups.
+- **Next Evaluation:** Evaluating `ONNX_FP32`, `INT8_STANDARD`, `INT8_PER_CHANNEL`, and `UINT8_STANDARD` (`MatMul + Gemm` only) on the complete `356`-sample validation dataset in Colab, followed by `arena=False` memory benchmarking of the passing candidate.
