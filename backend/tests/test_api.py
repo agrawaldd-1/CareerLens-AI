@@ -30,11 +30,13 @@ def test_health_and_ready(client):
 
     artifact_manager._reset_state("Model artifacts have not been loaded yet.")
     r2 = client.get("/ready")
-    assert r2.status_code == 200
+    assert r2.status_code == 503
     body = r2.json()
+    assert body["status"] == "degraded"
     assert "artifacts_loaded" in body
     assert body["model_ready"] is False
     assert body["database_ready"] is False
+    assert body["application_ready"] is False
     assert body["training_status"] == "NOT_TRAINED"
 
 
@@ -174,7 +176,7 @@ def test_smoke_artifacts_api_endpoints_and_dispatch(client, monkeypatch):
         headers = {"Authorization": f"Bearer {tok}"}
 
         r_ready = client.get("/ready")
-        assert r_ready.status_code == 200
+        assert r_ready.status_code == 503  # database_ready=False in mocked TestClient
         ready = r_ready.json()
         assert ready["model_ready"] is True
         assert ready["database_ready"] is False
@@ -227,7 +229,7 @@ def test_full_artifacts_e2e_and_low_confidence(client):
         headers = {"Authorization": f"Bearer {tok}"}
 
         r_ready = client.get("/ready")
-        assert r_ready.status_code == 200
+        assert r_ready.status_code == 503  # database_ready=False in mocked TestClient
         ready = r_ready.json()
         assert ready["model_ready"] is True
         assert ready["training_status"] == "COMPLETED"
@@ -304,7 +306,9 @@ def test_lightweight_profile_api_endpoints_and_503_for_unavailable(client):
         tok = _register_and_login(client, "lightapi@example.com")
         headers = {"Authorization": f"Bearer {tok}"}
 
-        r_ready = client.get("/ready").json()
+        r_ready_resp = client.get("/ready")
+        assert r_ready_resp.status_code == 503  # database_ready=False in mocked TestClient
+        r_ready = r_ready_resp.json()
         assert r_ready["model_ready"] is True
         assert r_ready["serving_profile"] == "lightweight"
         assert r_ready["runtime_engine"] == "onnxruntime"

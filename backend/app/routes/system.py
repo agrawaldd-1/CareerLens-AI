@@ -1,6 +1,7 @@
 """System health and readiness endpoints."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, status
+from fastapi.responses import JSONResponse
 from app.database import db_manager
 from app.ml.artifact_manager import artifact_manager
 from app.ml.semantic_matcher import semantic_engine
@@ -22,9 +23,9 @@ async def health_check():
 async def readiness_check():
     database_ready = db_manager.connected
     model_ready = artifact_manager.artifacts_loaded and artifact_manager.manifest_verified
-    application_ready = database_ready
-    return {
-        "status": "ready" if (application_ready and model_ready) else "degraded",
+    application_ready = database_ready and model_ready
+    payload = {
+        "status": "ready" if application_ready else "degraded",
         "database_ready": database_ready,
         "database_connected": database_ready,
         "application_ready": application_ready,
@@ -42,3 +43,6 @@ async def readiness_check():
         "semantic_model": semantic_engine.active_semantic_model_name,
         "unavailable_reason": artifact_manager.unavailable_reason,
     }
+    if not application_ready:
+        return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=payload)
+    return payload

@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 
@@ -70,17 +71,47 @@ def provision_from_zip(zip_path: str, artifacts_dir: str, expected_sha256: str, 
             shutil.rmtree(staging_dir, ignore_errors=True)
 
 
+def download_with_retries(url: str, dest_path: str, timeout_sec: int = 60, max_attempts: int = 3) -> None:
+    """Download artifact archive with bounded timeout and retries without logging URL."""
+    last_exc = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "CareerLensAI-Provisioner/1.3"})
+            with urllib.request.urlopen(req, timeout=timeout_sec) as resp, open(dest_path, "wb") as out:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+            return
+        except Exception as exc:
+            last_exc = exc
+            if attempt < max_attempts:
+                time.sleep(2 ** (attempt - 1))
+    raise RuntimeError(f"Artifact download failed after {max_attempts} attempts: {type(last_exc).__name__}")
+
+
 def main() -> int:
     artifacts_dir = os.path.abspath(os.getenv("ARTIFACTS_DIR", "./artifacts_lightweight"))
+    app_env = os.getenv("APP_ENV", "development").strip().lower()
+    profile = os.getenv("INFERENCE_PROFILE", "lightweight").strip().lower()
     manifest_path = os.path.join(artifacts_dir, "manifest.json")
     if os.path.exists(manifest_path):
-        print(f"Artifacts already present at {artifacts_dir}; skipping download.")
-        return 0
+        from app.ml.artifact_manager import ArtifactManager
+
+        mgr = ArtifactManager()
+        mgr.load_artifacts(artifacts_dir=artifacts_dir, profile=profile)
+        if mgr.artifacts_loaded and mgr.manifest_verified:
+            print(f"Verified artifacts already present at {artifacts_dir}; skipping download.")
+            return 0
+        print(f"Existing artifacts at {artifacts_dir} failed verification ({mgr.unavailable_reason}); re-provisioning...")
 
     url = os.getenv("ARTIFACTS_DOWNLOAD_URL", "").strip()
     expected_sha = os.getenv("ARTIFACTS_ZIP_SHA256", "").strip().lower()
-    profile = os.getenv("INFERENCE_PROFILE", "lightweight").strip().lower()
     if not url or not expected_sha:
+        if app_env == "production":
+            print("ERROR: ARTIFACTS_DOWNLOAD_URL and ARTIFACTS_ZIP_SHA256 are required in production.")
+            return 1
         print("ARTIFACTS_DOWNLOAD_URL or ARTIFACTS_ZIP_SHA256 not set; skipping provisioning.")
         return 0
 
@@ -89,7 +120,7 @@ def main() -> int:
     try:
         # Never log private download URL
         print("Downloading versioned artifact bundle (URL redacted)...")
-        urllib.request.urlretrieve(url, tmp_zip)
+        download_with_retries(url, tmp_zip, timeout_sec=60, max_attempts=3)
         provision_from_zip(tmp_zip, artifacts_dir, expected_sha, profile=profile)
         print(f"Provisioned and verified artifacts into {artifacts_dir}.")
         return 0

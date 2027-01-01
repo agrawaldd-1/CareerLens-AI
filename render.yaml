@@ -8,8 +8,10 @@ services:
     startCommand: >-
       python scripts/provision_artifacts.py &&
       uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT --workers 1
-    healthCheckPath: /health
+    healthCheckPath: /ready
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
       - key: APP_ENV
         value: production
       - key: INFERENCE_PROFILE
@@ -17,7 +19,7 @@ services:
       - key: ARTIFACTS_DIR
         value: backend/artifacts_lightweight
       - key: ARTIFACTS_DOWNLOAD_URL
-        sync: false
+        value: https://github.com/agrawaldd-1/CareerLens-AI/releases/download/v1.3.0-lightweight/careerlens_artifacts_lightweight.zip
       - key: ARTIFACTS_ZIP_SHA256
         value: 9319983d7bac9435e1fe1dcadaf4e5e2d4e92b97d892379dd7e8349d780f6978
       - key: ONNX_ENABLE_CPU_MEM_ARENA

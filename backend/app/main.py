@@ -17,9 +17,18 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    settings = get_settings()
     await db_manager.connect()
-    artifact_manager.load_artifacts()
+    if not artifact_manager.artifacts_loaded:
+        artifact_manager.load_artifacts()
     semantic_engine.load_sbert_if_enabled()
+    if settings.app_env.strip().lower() == "production":
+        if not db_manager.connected:
+            raise RuntimeError("Production startup aborted: MongoDB database connection is unavailable.")
+        if not artifact_manager.artifacts_loaded or not artifact_manager.manifest_verified:
+            raise RuntimeError(
+                f"Production startup aborted: model artifacts invalid or missing ({artifact_manager.unavailable_reason})."
+            )
     yield
     await db_manager.disconnect()
 
