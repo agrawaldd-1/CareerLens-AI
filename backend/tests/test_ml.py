@@ -294,7 +294,7 @@ def test_parity_script_directory_resolution_and_validation():
 
 
 def test_pytorch_ann_and_packed_sequence_architectures():
-    import torch
+    torch = pytest.importorskip("torch")
     from app.ml.classifiers import ResumeANN, SequenceClassifier
 
     ann = ResumeANN(input_dim=20, hidden1=16, hidden2=8, num_classes=3, dropout=0.1)
@@ -325,8 +325,8 @@ def test_lightweight_onnx_profile_and_parity():
     assert mgr.manifest_verified is True
     assert mgr.serving_profile == "lightweight"
     assert mgr.runtime_engine == "onnxruntime"
-    assert mgr.quantization_precision == "int8"
-    assert mgr.model_variant == "distilbert-onnx-int8-per-channel-gather"
+    assert mgr.quantization_precision == "uint8"
+    assert mgr.model_variant == "distilbert-onnx-uint8-standard"
     assert mgr.available_classifiers() == ["distilbert"]
 
     # Unavailable classifiers in lightweight profile must raise RuntimeError (HTTP 503)
@@ -342,7 +342,33 @@ def test_lightweight_onnx_profile_and_parity():
         exp = probe["predictions"]["champion"]
         assert res["predicted_category"] == exp["predicted_category"]
         assert abs(res["confidence"] - exp["confidence"]) <= 1e-3
-        assert res["model_used"] == "distilbert_onnx_int8"
+        assert res["model_used"] == "distilbert_onnx_uint8"
+
+
+def test_rejects_gather_int8_variant():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with open(os.path.join(tmpdir, "classes.json"), "w", encoding="utf-8") as f:
+            json.dump(["A", "B"], f)
+        with open(os.path.join(tmpdir, "architecture_config.json"), "w", encoding="utf-8") as f:
+            json.dump({"distilbert": {"max_length": 512, "num_classes": 2}}, f)
+        with open(os.path.join(tmpdir, "metrics_summary.json"), "w", encoding="utf-8") as f:
+            json.dump({"classification": []}, f)
+        manifest = {
+            "schema_version": 2,
+            "model_version": "1.2.0-lightweight",
+            "training_status": "OPTIMIZED_LIGHTWEIGHT",
+            "model_variant": "distilbert-onnx-int8-per-channel-gather",
+            "champion_models": {"classification": "distilbert_onnx_int8"},
+            "classifiers": {"distilbert_onnx_int8": {"type": "onnx_int8", "artifact": "m.onnx", "tokenizer": "t.json"}},
+            "ordered_classes": ["A", "B"],
+            "artifact_checksums": {},
+        }
+        with open(os.path.join(tmpdir, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        mgr = ArtifactManager()
+        mgr.load_artifacts(artifacts_dir=tmpdir, profile="lightweight")
+        assert mgr.artifacts_loaded is False
+        assert "distilbert-onnx-int8-per-channel-gather" in (mgr.unavailable_reason or "")
 
 
 def test_provision_from_zip_rejects_bad_sha256():

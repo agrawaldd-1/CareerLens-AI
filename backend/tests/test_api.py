@@ -163,6 +163,8 @@ SMOKE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "artif
 
 @pytest.mark.skipif(not os.path.exists(os.path.join(SMOKE_DIR, "manifest.json")), reason="Local smoke artifacts not present")
 def test_smoke_artifacts_api_endpoints_and_dispatch(client, monkeypatch):
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
     from app.ml.artifact_manager import artifact_manager
     from app.ml.semantic_matcher import semantic_engine
 
@@ -215,6 +217,8 @@ FULL_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "artifa
 
 @pytest.mark.skipif(not os.path.exists(os.path.join(FULL_DIR, "manifest.json")), reason="Full artifacts not present")
 def test_full_artifacts_e2e_and_low_confidence(client):
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
     from app.ml.artifact_manager import artifact_manager
 
     artifact_manager.load_artifacts(artifacts_dir=FULL_DIR)
@@ -304,7 +308,7 @@ def test_lightweight_profile_api_endpoints_and_503_for_unavailable(client):
         assert r_ready["model_ready"] is True
         assert r_ready["serving_profile"] == "lightweight"
         assert r_ready["runtime_engine"] == "onnxruntime"
-        assert r_ready["quantization_precision"] == "int8"
+        assert r_ready["quantization_precision"] == "uint8"
 
         r_models = client.get("/api/models").json()
         assert r_models["serving_profile"] == "lightweight"
@@ -318,7 +322,7 @@ def test_lightweight_profile_api_endpoints_and_503_for_unavailable(client):
             json={"text": "Skills: Python, PyTorch, FastAPI, MongoDB, NLP.", "model_name": "champion"},
         )
         assert ok.status_code == 200
-        assert ok.json()["model_used"] == "distilbert_onnx_int8"
+        assert ok.json()["model_used"] == "distilbert_onnx_uint8"
 
         # Requesting logreg in lightweight profile returns 503 (never silently substitutes)
         unavail = client.post(
