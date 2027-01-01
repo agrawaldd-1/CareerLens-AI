@@ -92,6 +92,8 @@ export default function ModelLabPage() {
                   <th className="py-2">Val Accuracy</th>
                   <th className="py-2">Val Macro F1</th>
                   <th className="py-2">Val Weighted F1</th>
+                  <th className="py-2">Train Time (s)</th>
+                  <th className="py-2">Latency (ms)</th>
                   <th className="py-2">Size (MB)</th>
                 </tr>
               </thead>
@@ -103,12 +105,47 @@ export default function ModelLabPage() {
                     <td className="py-2">{m.val_accuracy}</td>
                     <td className="py-2">{m.val_macro_f1}</td>
                     <td className="py-2">{m.val_weighted_f1}</td>
+                    <td className="py-2">{m.train_time_sec ?? '-'}</td>
+                    <td className="py-2">{m.infer_time_ms_per_sample ?? '-'}</td>
                     <td className="py-2">{m.size_mb}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {metrics?.semantic_matching?.length > 0 && (
+        <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+          <h2 className="font-bold">Verified SBERT Benchmark (STSB General Similarity — Not Resume–JD Accuracy)</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                <tr>
+                  <th className="py-2">Model</th>
+                  <th className="py-2">Val Pearson</th>
+                  <th className="py-2">Val Spearman</th>
+                  <th className="py-2">Latency (ms/text)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {metrics.semantic_matching.map((s) => (
+                  <tr key={s.model}>
+                    <td className="py-2 font-medium">{s.model}</td>
+                    <td className="py-2">{s.val_pearson}</td>
+                    <td className="py-2">{s.val_spearman}</td>
+                    <td className="py-2">{s.latency_ms_per_text}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {metrics.stsb_test_metrics && (
+            <div className="text-xs text-slate-500 pt-1">
+              Held-out STSB Test ({metrics.stsb_test_metrics.model}): Pearson <strong>{metrics.stsb_test_metrics.test_pearson}</strong> · Spearman <strong>{metrics.stsb_test_metrics.test_spearman}</strong>
+            </div>
+          )}
         </div>
       )}
     </div>

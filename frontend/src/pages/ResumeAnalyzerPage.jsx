@@ -134,9 +134,20 @@ export default function ResumeAnalyzerPage() {
               </div>
 
               {selectedResume.low_confidence_warning && (
-                <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-50 text-amber-800 text-xs">
-                  <AlertTriangle className="w-4 h-4" />
-                  Low classification confidence. Resume may span multiple domains or differ from training categories.
+                <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200 text-xs">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  Low classification confidence (&lt;35%). Raw softmax scores are not calibrated certainty; resume may span multiple domains.
+                </div>
+              )}
+
+              {selectedResume.top_predictions?.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-semibold">Top Predictions:</span>
+                  {selectedResume.top_predictions.map((p) => (
+                    <span key={p.category} className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
+                      {p.category}: {(p.confidence * 100).toFixed(1)}%
+                    </span>
+                  ))}
                 </div>
               )}
 
