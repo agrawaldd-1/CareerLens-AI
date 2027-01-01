@@ -13,7 +13,9 @@ vi.mock('../services/api', () => ({
     status: vi.fn().mockResolvedValue({
       data: {
         artifacts_loaded: false,
-        training_status: 'NOT_EXECUTED',
+        training_status: 'NOT_TRAINED',
+        semantic_model: 'tfidf-cosine-fallback',
+        available_classifiers: [],
         unavailable_reason: 'Run Colab notebook first.',
       },
     }),
@@ -46,13 +48,14 @@ describe('CareerLens AI Frontend', () => {
     expect(screen.getByRole('button', { name: /Sign In/i })).toBeInTheDocument();
   });
 
-  it('renders ModelLabPage with honest untrained artifact status', async () => {
+  it('renders ModelLabPage with honest NOT_TRAINED artifact status', async () => {
     render(
       <MemoryRouter>
         <ModelLabPage />
       </MemoryRouter>
     );
-    expect(await screen.findByText(/NOT YET LOADED/i)).toBeInTheDocument();
+    expect(await screen.findByText(/NOT_TRAINED/i)).toBeInTheDocument();
+    expect(screen.getByText(/tfidf-cosine-fallback/i)).toBeInTheDocument();
     expect(screen.getByText(/PyTorch ANN/i)).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-"""API integration tests for auth, ownership isolation, file validation, and analysis."""
+"""API integration tests for auth, ownership isolation, file validation, model dispatch, and analysis."""
 
 import io
 from docx import Document
@@ -26,7 +26,24 @@ def test_health_and_ready(client):
 
     r2 = client.get("/ready")
     assert r2.status_code == 200
-    assert "artifacts_loaded" in r2.json()
+    body = r2.json()
+    assert "artifacts_loaded" in body
+    assert body["training_status"] == "NOT_TRAINED"
+
+
+def test_models_status_and_metrics_when_untrained(client):
+    r_status = client.get("/api/models")
+    assert r_status.status_code == 200
+    s = r_status.json()
+    assert s["artifacts_loaded"] is False
+    assert s["training_status"] == "NOT_TRAINED"
+    assert s["available_classifiers"] == []
+
+    r_metrics = client.get("/api/models/metrics")
+    assert r_metrics.status_code == 200
+    m = r_metrics.json()
+    assert m["artifacts_loaded"] is False
+    assert m["training_status"] == "NOT_TRAINED"
 
 
 def test_auth_and_cross_user_isolation(client):
@@ -37,7 +54,6 @@ def test_auth_and_cross_user_isolation(client):
     assert me_resp.status_code == 200
     assert me_resp.json()["email"] == "alice@example.com"
 
-    # Alice uploads a valid DOCX resume
     docx_bytes = _make_docx_bytes("Python, FastAPI, PyTorch, MongoDB, React, Tailwind CSS, 3 years of experience.")
     up_resp = client.post(
         "/api/resumes/upload",
@@ -48,7 +64,6 @@ def test_auth_and_cross_user_isolation(client):
     resume_id = up_resp.json()["id"]
     assert "python" in up_resp.json()["extracted_skills"]
 
-    # Bob cannot access or delete Alice's resume
     get_b = client.get(f"/api/resumes/{resume_id}", headers={"Authorization": f"Bearer {tok_b}"})
     assert get_b.status_code == 404
     del_b = client.delete(f"/api/resumes/{resume_id}", headers={"Authorization": f"Bearer {tok_b}"})
@@ -94,7 +109,6 @@ def test_end_to_end_job_analysis_and_deletion(client):
     assert any(m["skill"] == "python" for m in data["matched_skills"])
     assert any(m["skill"] == "kubernetes" for m in data["missing_skills"])
 
-    # Batch limit enforcement (>5)
     batch_fail = client.post(
         "/api/analyze/batch",
         headers=headers,
@@ -102,16 +116,30 @@ def test_end_to_end_job_analysis_and_deletion(client):
     )
     assert batch_fail.status_code == 422
 
-    # Delete analysis
     del_a = client.delete(f"/api/analyses/{data['id']}", headers=headers)
     assert del_a.status_code == 204
 
 
-def test_untrained_classify_returns_503(client):
+def test_classify_invalid_selector_422_and_untrained_503(client):
     tok = _register_and_login(client, "mlcheck@example.com")
-    resp = client.post(
+    headers = {"Authorization": f"Bearer {tok}"}
+
+    bad_sel = client.post(
         "/api/models/classify",
-        headers={"Authorization": f"Bearer {tok}"},
-        json={"text": "Experienced Python FastAPI ML Engineer working with PyTorch and NLP pipelines."},
+        headers=headers,
+        json={
+            "text": "Experienced Python FastAPI ML Engineer working with PyTorch and NLP pipelines.",
+            "model_name": "invalid_model",
+        },
     )
-    assert resp.status_code == 503
+    assert bad_sel.status_code == 422
+
+    untrained = client.post(
+        "/api/models/classify",
+        headers=headers,
+        json={
+            "text": "Experienced Python FastAPI ML Engineer working with PyTorch and NLP pipelines.",
+            "model_name": "champion",
+        },
+    )
+    assert untrained.status_code == 503
