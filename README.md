@@ -109,7 +109,7 @@ npm run dev
 - [`docs/FINAL_INTEGRATION_REPORT.md`](docs/FINAL_INTEGRATION_REPORT.md) — Artifact installation, environment compatibility & integration status
 - [`docs/LIVE_MONGODB_INTEGRATION_REPORT.md`](docs/LIVE_MONGODB_INTEGRATION_REPORT.md) — Live MongoDB Atlas & browser E2E verification
 - [`docs/RESOURCE_BENCHMARK_REPORT.md`](docs/RESOURCE_BENCHMARK_REPORT.md) — Local CPU RAM (`1,110.3 MB` peak) & latency benchmarks
-- [`docs/MODEL_OPTIMIZATION_REPORT.md`](docs/MODEL_OPTIMIZATION_REPORT.md) — DistilBERT ONNX INT8 quantization (`132.98 MB`, `1.92x`, `416.4 MB` lightweight RSS)
+- [`docs/MODEL_OPTIMIZATION_REPORT.md`](docs/MODEL_OPTIMIZATION_REPORT.md) — DistilBERT ONNX INT8 quantization (`64.99 MB`, `3.93x`, `334.0 MB` lightweight peak RSS)
 - [`docs/LIGHTWEIGHT_DEPLOYMENT.md`](docs/LIGHTWEIGHT_DEPLOYMENT.md) — Render native Python provisioning & RAM assessment
 - [`docs/DEPLOYMENT_READINESS.md`](docs/DEPLOYMENT_READINESS.md) — Hosting requirements & environment specification
 - [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md) — Evaluation methodology & metrics
