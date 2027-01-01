@@ -3,11 +3,11 @@ import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { modelsApi } from '../services/api';
 
 const ARCHITECTURES = [
-  { name: 'TF-IDF + Logistic Regression / Linear SVM', role: 'Traditional ML Baselines', details: '8,000-dim sublinear TF-IDF unigrams & bigrams with class weighting.' },
-  { name: 'PyTorch ANN', role: 'Custom Neural Network', details: 'Linear(8000→512) → ReLU → Dropout → Linear(512→256) → ReLU → Output with CrossEntropyLoss.' },
-  { name: 'RNN / LSTM / Bidirectional LSTM', role: 'Sequential Models', details: 'Word2Vec-initialized 100d embeddings + BiLSTM + masked mean pooling + gradient clipping.' },
-  { name: 'DistilBERT (distilbert-base-uncased)', role: 'Fine-Tuned Transformer', details: 'AdamW, linear warmup, mixed precision, dynamic padding.' },
-  { name: 'Sentence-BERT (MiniLM / MPNet)', role: 'Semantic Matching', details: 'Tokenizer-aware chunking + normalized cosine similarity evaluated on STSB & Resume-JD benchmark.' },
+  { id: 'logreg / svm', name: 'TF-IDF + Logistic Regression / Calibrated SVM', role: 'Traditional ML Baselines', details: '8,000-dim sublinear TF-IDF unigrams & bigrams with class weighting.' },
+  { id: 'ann', name: 'PyTorch ANN', role: 'Custom Neural Network', details: 'Linear(8000→512) → ReLU → Dropout → Linear(512→256) → ReLU → Output with CrossEntropyLoss.' },
+  { id: 'rnn / lstm / bilstm', name: 'Packed RNN / LSTM / Bidirectional LSTM', role: 'Sequential Models', details: 'Word2Vec-initialized 100d embeddings + packed sequences + masked mean pooling + gradient clipping.' },
+  { id: 'distilbert', name: 'DistilBERT (distilbert-base-uncased)', role: 'Fine-Tuned Transformer', details: 'AdamW, linear warmup, mixed precision, dynamic padding.' },
+  { id: 'sbert', name: 'Sentence-BERT (MiniLM / MPNet)', role: 'Semantic Matching', details: 'Tokenizer-aware chunking + cosine similarity evaluated on STSB val & test splits.' },
 ];
 
 export default function ModelLabPage() {
@@ -18,6 +18,9 @@ export default function ModelLabPage() {
     modelsApi.status().then((r) => setStatus(r.data)).catch(() => {});
     modelsApi.metrics().then((r) => setMetrics(r.data)).catch(() => {});
   }, []);
+
+  const championClassifier = status?.champion_models?.classification;
+  const activeSemantic = status?.semantic_model || status?.champion_models?.semantic_matching;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -33,13 +36,20 @@ export default function ModelLabPage() {
             : 'border-amber-200 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200'
         }`}>
           {status.artifacts_loaded ? <CheckCircle2 className="w-5 h-5 mt-0.5" /> : <AlertCircle className="w-5 h-5 mt-0.5" />}
-          <div className="text-sm">
+          <div className="text-sm space-y-1">
             <div className="font-bold">
-              Training Artifacts Status: {status.artifacts_loaded ? `LOADED (${status.model_version})` : 'NOT YET LOADED'}
+              Training Status: {status.training_status || 'NOT_TRAINED'} · Artifacts: {status.artifacts_loaded ? `LOADED (v${status.model_version})` : 'NOT YET LOADED'}
             </div>
+            <div>
+              Active Semantic Model: <strong>{activeSemantic || 'tfidf-cosine-fallback'}</strong>
+              {championClassifier && <> · Selected Champion: <strong>{championClassifier}</strong></>}
+            </div>
+            {status.available_classifiers?.length > 0 && (
+              <div>Available Classifiers: <strong>{status.available_classifiers.join(', ')}</strong></div>
+            )}
             {!status.artifacts_loaded && (
-              <p className="mt-1">
-                {status.unavailable_reason || 'Run notebooks/CareerLens_AI.ipynb in Google Colab and extract careerlens_artifacts.zip into backend/artifacts/.'}
+              <p className="pt-1">
+                {status.unavailable_reason || 'Run notebooks/CareerLens_AI.ipynb in Google Colab and extract the artifact ZIP into backend/artifacts/.'}
               </p>
             )}
           </div>
@@ -56,13 +66,25 @@ export default function ModelLabPage() {
         ))}
       </div>
 
+      {metrics?.champion_test_metrics && (
+        <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <h2 className="font-bold mb-2">Held-Out Champion Test Metrics ({metrics.champion_test_metrics.classifier_id})</h2>
+          <div className="flex flex-wrap gap-6 text-sm">
+            <div>Test Accuracy: <strong>{metrics.champion_test_metrics.test_accuracy}</strong></div>
+            <div>Test Macro F1: <strong>{metrics.champion_test_metrics.test_macro_f1}</strong></div>
+            <div>Test Weighted F1: <strong>{metrics.champion_test_metrics.test_weighted_f1}</strong></div>
+          </div>
+        </div>
+      )}
+
       {metrics?.classification?.length > 0 && (
         <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-          <h2 className="font-bold">Verified Classification Metrics (From Colab Export)</h2>
+          <h2 className="font-bold">Verified Validation Metrics (From Colab Export)</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
                 <tr>
+                  <th className="py-2">ID</th>
                   <th className="py-2">Model</th>
                   <th className="py-2">Val Accuracy</th>
                   <th className="py-2">Val Macro F1</th>
@@ -72,7 +94,8 @@ export default function ModelLabPage() {
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {metrics.classification.map((m) => (
-                  <tr key={m.model}>
+                  <tr key={m.classifier_id || m.model}>
+                    <td className="py-2 font-mono text-xs">{m.classifier_id || '-'}</td>
                     <td className="py-2 font-medium">{m.model}</td>
                     <td className="py-2">{m.val_accuracy}</td>
                     <td className="py-2">{m.val_macro_f1}</td>
