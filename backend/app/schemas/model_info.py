@@ -21,8 +21,10 @@ class ClassifyTextResponse(BaseModel):
 class ModelsStatusResponse(BaseModel):
     artifacts_loaded: bool
     manifest_verified: bool
+    schema_version: Optional[int] = None
     training_status: str
     model_version: Optional[str] = None
     champion_models: Dict[str, str] = Field(default_factory=dict)
     available_classifiers: List[str] = Field(default_factory=list)
+    semantic_model: str
     unavailable_reason: Optional[str] = None

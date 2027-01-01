@@ -24,6 +24,9 @@ async def readiness_check():
         "database_connected": db_manager.connected,
         "artifacts_loaded": artifact_manager.artifacts_loaded,
         "manifest_verified": artifact_manager.manifest_verified,
+        "schema_version": artifact_manager.manifest.get("schema_version") if artifact_manager.artifacts_loaded else None,
+        "training_status": artifact_manager.training_status,
         "model_version": artifact_manager.model_version,
+        "semantic_model": semantic_engine.active_semantic_model_name,
         "unavailable_reason": artifact_manager.unavailable_reason,
     }
