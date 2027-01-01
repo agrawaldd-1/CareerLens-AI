@@ -1,0 +1,28 @@
+"""Model readiness, metrics, and classification schemas."""
+
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
+
+
+class ClassifyTextRequest(BaseModel):
+    text: str = Field(..., min_length=30, max_length=50000)
+    model_name: str = Field(default="champion")
+
+
+class ClassifyTextResponse(BaseModel):
+    predicted_category: str
+    confidence: float
+    low_confidence_warning: bool
+    top_predictions: List[Dict[str, Any]]
+    model_used: str
+    model_version: str
+
+
+class ModelsStatusResponse(BaseModel):
+    artifacts_loaded: bool
+    manifest_verified: bool
+    training_status: str
+    model_version: Optional[str] = None
+    champion_models: Dict[str, str] = Field(default_factory=dict)
+    available_classifiers: List[str] = Field(default_factory=list)
+    unavailable_reason: Optional[str] = None
