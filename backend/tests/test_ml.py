@@ -309,3 +309,37 @@ def test_pytorch_ann_and_packed_sequence_architectures():
         lb = torch.tensor([3, 2], dtype=torch.long)
         out = seq(xb, lb)
         assert out.shape == (2, 3)
+
+
+LIGHTWEIGHT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "artifacts_lightweight"))
+
+
+@pytest.mark.skipif(not os.path.exists(os.path.join(LIGHTWEIGHT_DIR, "manifest.json")), reason="Lightweight ONNX artifacts not present")
+def test_lightweight_onnx_profile_and_parity():
+    pytest.importorskip("onnxruntime")
+    pytest.importorskip("tokenizers")
+
+    mgr = ArtifactManager()
+    mgr.load_artifacts(artifacts_dir=LIGHTWEIGHT_DIR, profile="lightweight")
+    assert mgr.artifacts_loaded is True
+    assert mgr.manifest_verified is True
+    assert mgr.serving_profile == "lightweight"
+    assert mgr.runtime_engine == "onnxruntime"
+    assert mgr.quantization_precision == "int8"
+    assert mgr.model_variant == "distilbert-onnx-int8"
+    assert mgr.available_classifiers() == ["distilbert"]
+
+    # Unavailable classifiers in lightweight profile must raise RuntimeError (HTTP 503)
+    with pytest.raises(RuntimeError):
+        mgr.classify_resume("Python PyTorch FastAPI MongoDB React", model_name="logreg")
+
+    # Verify ONNX INT8 parity against lightweight parity_probes.json
+    with open(os.path.join(LIGHTWEIGHT_DIR, "parity_probes.json"), "r", encoding="utf-8") as f:
+        probes = json.load(f)
+    assert len(probes) >= 3
+    for probe in probes:
+        res = mgr.classify_resume(probe["text"], model_name="champion")
+        exp = probe["predictions"]["champion"]
+        assert res["predicted_category"] == exp["predicted_category"]
+        assert abs(res["confidence"] - exp["confidence"]) <= 1e-3
+        assert res["model_used"] == "distilbert_onnx_int8"

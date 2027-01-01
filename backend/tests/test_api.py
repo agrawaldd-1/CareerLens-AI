@@ -285,3 +285,47 @@ def test_full_artifacts_e2e_and_low_confidence(client):
         assert client.delete(f"/api/resumes/{up_data['id']}", headers=headers).status_code == 204
     finally:
         artifact_manager._reset_state("Model artifacts have not been loaded yet.")
+
+
+LIGHTWEIGHT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "artifacts_lightweight"))
+
+
+@pytest.mark.skipif(not os.path.exists(os.path.join(LIGHTWEIGHT_DIR, "manifest.json")), reason="Lightweight ONNX artifacts not present")
+def test_lightweight_profile_api_endpoints_and_503_for_unavailable(client):
+    pytest.importorskip("onnxruntime")
+    from app.ml.artifact_manager import artifact_manager
+
+    artifact_manager.load_artifacts(artifacts_dir=LIGHTWEIGHT_DIR, profile="lightweight")
+    try:
+        tok = _register_and_login(client, "lightapi@example.com")
+        headers = {"Authorization": f"Bearer {tok}"}
+
+        r_ready = client.get("/ready").json()
+        assert r_ready["model_ready"] is True
+        assert r_ready["serving_profile"] == "lightweight"
+        assert r_ready["runtime_engine"] == "onnxruntime"
+        assert r_ready["quantization_precision"] == "int8"
+
+        r_models = client.get("/api/models").json()
+        assert r_models["serving_profile"] == "lightweight"
+        assert r_models["available_classifiers"] == ["distilbert"]
+        assert "logreg" in r_models["evaluated_models"]
+
+        # Requesting champion or distilbert succeeds
+        ok = client.post(
+            "/api/models/classify",
+            headers=headers,
+            json={"text": "Skills: Python, PyTorch, FastAPI, MongoDB, NLP.", "model_name": "champion"},
+        )
+        assert ok.status_code == 200
+        assert ok.json()["model_used"] == "distilbert_onnx_int8"
+
+        # Requesting logreg in lightweight profile returns 503 (never silently substitutes)
+        unavail = client.post(
+            "/api/models/classify",
+            headers=headers,
+            json={"text": "Skills: Python, PyTorch, FastAPI, MongoDB, NLP.", "model_name": "logreg"},
+        )
+        assert unavail.status_code == 503
+    finally:
+        artifact_manager._reset_state("Model artifacts have not been loaded yet.")
