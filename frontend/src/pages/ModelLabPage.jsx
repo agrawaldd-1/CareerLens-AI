@@ -81,14 +81,26 @@ export default function ModelLabPage() {
       </div>
 
       {metrics?.quantization && (
-        <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
-          <h2 className="font-bold">ONNX INT8 Optimization Summary ({metrics.model_variant || 'distilbert-onnx-int8'})</h2>
+        <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+          <h2 className="font-bold">
+            ONNX {(metrics.quantization.precision || 'UINT8').toUpperCase()} Optimization Summary ({metrics.quantization.model_variant || metrics.model_variant || 'distilbert-onnx-uint8-standard'})
+          </h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
             <div>Original Safetensors: <strong>{metrics.quantization.original_safetensors_mb} MB</strong></div>
-            <div>INT8 ONNX: <strong>{metrics.quantization.int8_onnx_mb} MB</strong> ({metrics.quantization.compression_ratio}x)</div>
-            <div>Probe Agreement (INT8): <strong>{metrics.quantization.probe_agreement_int8}</strong></div>
-            <div>Warm ONNX Latency: <strong>{metrics.quantization.int8_warm_latency_ms} ms</strong></div>
+            <div>{(metrics.quantization.precision || 'uint8').toUpperCase()} ONNX: <strong>{metrics.quantization.uint8_onnx_mb ?? metrics.quantization.int8_onnx_mb} MB</strong> ({metrics.quantization.compression_ratio}x)</div>
+            <div>Quantization: <strong>{metrics.quantization.method || 'dynamic_per_tensor_uint8_matmul_gemm_only'}</strong></div>
+            <div>FP32 ONNX: <strong>{metrics.quantization.fp32_onnx_mb} MB</strong></div>
           </div>
+          {metrics.quantization.validation && (
+            <div className="text-xs text-slate-600 dark:text-slate-300 pt-1">
+              Optimized Validation ({metrics.quantization.validation.samples} samples): Accuracy <strong>{(metrics.quantization.validation.accuracy * 100).toFixed(2)}%</strong> · Macro F1 <strong>{(metrics.quantization.validation.macro_f1 * 100).toFixed(2)}%</strong> · Weighted F1 <strong>{(metrics.quantization.validation.weighted_f1 * 100).toFixed(2)}%</strong> · FP32 Agreement <strong>{(metrics.quantization.validation.agreement_with_fp32 * 100).toFixed(2)}%</strong> · Gate: <strong>{metrics.quantization.validation.quality_gate}</strong>
+            </div>
+          )}
+          {metrics.quantization.held_out_test && (
+            <div className="text-xs text-slate-600 dark:text-slate-300">
+              Optimized Held-Out Test ({metrics.quantization.held_out_test.samples} samples): Accuracy <strong>{(metrics.quantization.held_out_test.accuracy * 100).toFixed(2)}%</strong> · Macro F1 <strong>{(metrics.quantization.held_out_test.macro_f1 * 100).toFixed(2)}%</strong> · Weighted F1 <strong>{(metrics.quantization.held_out_test.weighted_f1 * 100).toFixed(2)}%</strong> · FP32 Agreement <strong>{(metrics.quantization.held_out_test.agreement_with_fp32 * 100).toFixed(2)}%</strong> · Gate: <strong>{metrics.quantization.held_out_test.quality_gate}</strong>
+            </div>
+          )}
         </div>
       )}
 
