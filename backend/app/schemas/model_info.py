@@ -21,6 +21,7 @@ class ClassifyTextResponse(BaseModel):
 class ModelsStatusResponse(BaseModel):
     artifacts_loaded: bool
     manifest_verified: bool
+    is_smoke_artifact: bool = False
     schema_version: Optional[int] = None
     training_status: str
     model_version: Optional[str] = None

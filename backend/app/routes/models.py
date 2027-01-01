@@ -19,6 +19,7 @@ async def get_models_status():
     return ModelsStatusResponse(
         artifacts_loaded=artifact_manager.artifacts_loaded,
         manifest_verified=artifact_manager.manifest_verified,
+        is_smoke_artifact=artifact_manager.is_smoke_artifact,
         schema_version=artifact_manager.manifest.get("schema_version") if artifact_manager.artifacts_loaded else None,
         training_status=artifact_manager.training_status,
         model_version=artifact_manager.model_version if artifact_manager.artifacts_loaded else None,
@@ -34,6 +35,7 @@ async def get_models_metrics():
     if not artifact_manager.artifacts_loaded:
         return {
             "artifacts_loaded": False,
+            "is_smoke_artifact": False,
             "training_status": "NOT_TRAINED",
             "message": artifact_manager.unavailable_reason,
             "champion_models": {},
@@ -44,6 +46,7 @@ async def get_models_metrics():
         }
     return {
         "artifacts_loaded": True,
+        "is_smoke_artifact": artifact_manager.is_smoke_artifact,
         "training_status": artifact_manager.training_status,
         "model_version": artifact_manager.model_version,
         "champion_models": artifact_manager.manifest.get("champion_models", {}),

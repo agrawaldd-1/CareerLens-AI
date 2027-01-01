@@ -1,20 +1,22 @@
-"""Unit & regression tests for preprocessing, taxonomy, artifact v2 contract, and classifiers."""
+"""Unit & regression tests for preprocessing, taxonomy, artifact v2 contract, SBERT, parity, and classifiers."""
 
 import hashlib
 import json
 import os
+import sys
 import tempfile
 
 import joblib
+import numpy as np
 import pytest
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.svm import LinearSVC
-from sklearn.calibration import CalibratedClassifierCV
 
 from app.ml.artifact_manager import ArtifactManager, UnsupportedModelSelectorError
 from app.ml.preprocessing import preprocess_for_tfidf, preprocess_for_transformer
-from app.ml.semantic_matcher import semantic_engine
+from app.ml.semantic_matcher import SemanticMatchingEngine, semantic_engine
 from app.ml.skill_taxonomy import extract_hybrid_entities, normalize_skill
 
 
@@ -25,7 +27,7 @@ def _sha256(path: str) -> str:
     return h.hexdigest()
 
 
-def _build_valid_v2_bundle(tmpdir: str) -> dict:
+def _build_valid_v2_bundle(tmpdir: str, training_status: str = "SMOKE_TEST", champion: str = "svm") -> dict:
     texts = [
         "python pytorch machine learning nlp",
         "pytorch transformers deep learning",
@@ -52,6 +54,8 @@ def _build_valid_v2_bundle(tmpdir: str) -> dict:
         json.dump({"ann": {}, "sequence": {}}, f)
     with open(os.path.join(tmpdir, "metrics_summary.json"), "w") as f:
         json.dump({"classification": [], "champion_test_metrics": None}, f)
+    with open(os.path.join(tmpdir, "matching_config.json"), "w") as f:
+        json.dump({"sbert_model": "sentence-transformers/all-mpnet-base-v2"}, f)
 
     checksums = {}
     for fname in sorted(os.listdir(tmpdir)):
@@ -60,8 +64,11 @@ def _build_valid_v2_bundle(tmpdir: str) -> dict:
     manifest = {
         "schema_version": 2,
         "model_version": "1.1.0",
-        "training_status": "SMOKE_TEST",
-        "champion_models": {"classification": "svm", "semantic_matching": "tfidf-cosine-fallback"},
+        "training_status": training_status,
+        "champion_models": {
+            "classification": champion,
+            "semantic_matching": "sentence-transformers/all-mpnet-base-v2",
+        },
         "classifiers": {
             "logreg": {"type": "sklearn", "artifact": "logreg_classifier.joblib"},
             "svm": {"type": "sklearn", "artifact": "svm_classifier.joblib"},
@@ -96,21 +103,26 @@ def test_skill_alias_normalization():
     assert normalize_skill("React.js") == "react"
 
 
-def test_related_skills_not_treated_as_exact_match():
+def test_related_skills_and_semantic_only_not_counted_as_verified(monkeypatch):
     resume_text = "Skills\nReact, JavaScript, FastAPI, MongoDB\nExperience\nBuilt React web apps."
+    # Force high semantic similarity to verify semantic-only matches go to related_skills, not matched_skills
+    monkeypatch.setattr(semantic_engine, "compute_text_similarity", lambda _a, _b: 0.85)
+
     result = semantic_engine.analyze_match(
         resume_text=resume_text,
         resume_sections={"skills": "React, JavaScript, FastAPI, MongoDB"},
-        jd_title="Frontend Engineer",
-        jd_description="Looking for Angular and PostgreSQL engineer.",
-        jd_required_skills=["Angular", "PostgreSQL"],
+        jd_title="Cloud Engineer",
+        jd_description="Looking for Angular and Terraform engineer.",
+        jd_required_skills=["React", "Angular", "Terraform"],
         jd_preferred_skills=[],
     )
     matched_names = [m["skill"] for m in result["matched_skills"]]
     related_names = [r["skill"] for r in result["related_skills"]]
-    assert "angular" not in matched_names
+    assert matched_names == ["react"]
     assert "angular" in related_names
-    assert "postgresql" in related_names
+    assert "terraform" in related_names
+    # Confirmed coverage is 1/3 = 33.33%, NOT 100%
+    assert result["skill_coverage_percent"] == 33.33
 
 
 def test_hybrid_entity_extraction():
@@ -122,92 +134,172 @@ def test_hybrid_entity_extraction():
     assert len(ents["experience_mentions"]) >= 1
 
 
-def test_artifact_manager_rejects_old_schema_and_resets_stale_state(monkeypatch):
-    from app import config
-
+def test_artifact_manager_rejects_old_schema_and_resets_stale_state():
     with tempfile.TemporaryDirectory() as tmpdir:
         _build_valid_v2_bundle(tmpdir)
-        monkeypatch.setattr(config.get_settings(), "artifacts_dir", tmpdir)
         mgr = ArtifactManager()
-        mgr.load_artifacts()
+        mgr.load_artifacts(artifacts_dir=tmpdir)
         assert mgr.artifacts_loaded is True
+        assert mgr.is_smoke_artifact is True
 
-        # Overwrite with incompatible schema_version=1 and ensure stale state is reset
         with open(os.path.join(tmpdir, "manifest.json"), "w") as f:
             json.dump({"schema_version": 1, "model_version": "1.0.0"}, f)
-        mgr.load_artifacts()
+        mgr.load_artifacts(artifacts_dir=tmpdir)
         assert mgr.artifacts_loaded is False
         assert mgr.manifest_verified is False
         assert mgr.tfidf is None
         assert mgr.available_classifiers() == []
 
 
-def test_artifact_manager_rejects_checksum_tampering_and_unlisted_files(monkeypatch):
-    from app import config
+def test_artifact_manager_rejects_missing_champion_and_invalid_training_status():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _build_valid_v2_bundle(tmpdir, champion="nonexistent")
+        mgr = ArtifactManager()
+        mgr.load_artifacts(artifacts_dir=tmpdir)
+        assert mgr.artifacts_loaded is False
+        assert "champion" in (mgr.unavailable_reason or "").lower()
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        _build_valid_v2_bundle(tmpdir)
-        # Add unlisted file
-        unlisted = os.path.join(tmpdir, "rogue.bin")
-        with open(unlisted, "wb") as f:
-            f.write(b"unlisted")
-        monkeypatch.setattr(config.get_settings(), "artifacts_dir", tmpdir)
+        _build_valid_v2_bundle(tmpdir, training_status="BOGUS_STATUS")
         mgr = ArtifactManager()
-        mgr.load_artifacts()
+        mgr.load_artifacts(artifacts_dir=tmpdir)
+        assert mgr.artifacts_loaded is False
+        assert "training_status" in (mgr.unavailable_reason or "")
+
+
+def test_artifact_manager_rejects_checksum_tampering_and_unlisted_files():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _build_valid_v2_bundle(tmpdir)
+        with open(os.path.join(tmpdir, "rogue.bin"), "wb") as f:
+            f.write(b"unlisted")
+        mgr = ArtifactManager()
+        mgr.load_artifacts(artifacts_dir=tmpdir)
         assert mgr.artifacts_loaded is False
         assert "Unlisted artifact file" in (mgr.unavailable_reason or "")
 
 
-def test_artifact_manager_rejects_unsafe_paths(monkeypatch):
-    from app import config
-
+def test_artifact_manager_rejects_unsafe_paths():
     with tempfile.TemporaryDirectory() as tmpdir:
         manifest = _build_valid_v2_bundle(tmpdir)
         manifest["artifact_checksums"]["../escape.joblib"] = "deadbeef"
         with open(os.path.join(tmpdir, "manifest.json"), "w") as f:
             json.dump(manifest, f)
-        monkeypatch.setattr(config.get_settings(), "artifacts_dir", tmpdir)
         mgr = ArtifactManager()
-        mgr.load_artifacts()
+        mgr.load_artifacts(artifacts_dir=tmpdir)
         assert mgr.artifacts_loaded is False
         assert "Path traversal" in (mgr.unavailable_reason or "")
 
 
-def test_artifact_manager_classifier_dispatch_and_invalid_selector(monkeypatch):
-    from app import config
-
+def test_artifact_manager_classifier_dispatch_and_invalid_selector():
     with tempfile.TemporaryDirectory() as tmpdir:
-        _build_valid_v2_bundle(tmpdir)
-        monkeypatch.setattr(config.get_settings(), "artifacts_dir", tmpdir)
+        _build_valid_v2_bundle(tmpdir, training_status="COMPLETED")
         mgr = ArtifactManager()
-        mgr.load_artifacts()
+        mgr.load_artifacts(artifacts_dir=tmpdir)
         assert mgr.artifacts_loaded is True
+        assert mgr.is_smoke_artifact is False
 
-        # Champion routes to svm
         res_champ = mgr.classify_resume("react javascript tailwind css frontend", model_name="champion")
         assert res_champ["model_used"] == "svm"
 
-        # Explicit logreg routes to logreg (not silently swapped)
         res_lr = mgr.classify_resume("react javascript tailwind css frontend", model_name="logreg")
         assert res_lr["model_used"] == "logreg"
 
-        # Requesting unexported ann raises RuntimeError
         with pytest.raises(RuntimeError):
             mgr.classify_resume("react javascript tailwind css frontend", model_name="ann")
 
-        # Invalid selector raises UnsupportedModelSelectorError
         with pytest.raises(UnsupportedModelSelectorError):
             mgr.classify_resume("react javascript tailwind css frontend", model_name="gpt4")
 
 
+def test_sbert_champion_selection_and_cache_reset(monkeypatch):
+    from app import config
+    from app.ml import artifact_manager as am_mod
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _build_valid_v2_bundle(tmpdir)
+        monkeypatch.setattr(am_mod.artifact_manager, "artifacts_loaded", True)
+        monkeypatch.setattr(
+            am_mod.artifact_manager,
+            "manifest",
+            {"champion_models": {"semantic_matching": "sentence-transformers/all-mpnet-base-v2"}},
+        )
+        monkeypatch.setattr(
+            am_mod.artifact_manager,
+            "matching_config",
+            {"sbert_model": "sentence-transformers/all-mpnet-base-v2"},
+        )
+
+        engine = SemanticMatchingEngine()
+        engine._embedding_cache["stale"] = np.array([1.0])
+        assert engine.resolve_configured_sbert_name() == "sentence-transformers/all-mpnet-base-v2"
+
+        monkeypatch.setattr(config.get_settings(), "load_pretrained_sbert", False)
+        engine.load_sbert_if_enabled()
+        assert engine.active_semantic_model_name == "tfidf-cosine-fallback"
+        assert len(engine._embedding_cache) == 0
+
+
+def test_parity_script_directory_resolution_and_validation():
+    root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    if root_dir not in sys.path:
+        sys.path.insert(0, root_dir)
+    from scripts.verify_inference_parity import resolve_artifacts_dir, run_parity_check
+
+    resolved = resolve_artifacts_dir()
+    assert os.path.isabs(resolved)
+    assert resolved.endswith(os.path.join("backend", "artifacts"))
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _build_valid_v2_bundle(tmpdir)
+        mgr = ArtifactManager()
+        mgr.load_artifacts(artifacts_dir=tmpdir)
+        assert mgr.artifacts_loaded is True
+
+        # Empty probes must fail (exit code 1)
+        probes_file = os.path.join(tmpdir, "parity_probes.json")
+        with open(probes_file, "w") as f:
+            json.dump([], f)
+        manifest_path = os.path.join(tmpdir, "manifest.json")
+        with open(manifest_path, "r") as f:
+            manifest = json.load(f)
+        manifest["artifact_checksums"]["parity_probes.json"] = _sha256(probes_file)
+        with open(manifest_path, "w") as f:
+            json.dump(manifest, f)
+        assert run_parity_check(tmpdir) == 1
+
+        # Valid matching probes must pass (exit code 0)
+        text = "react javascript tailwind css frontend"
+        p_lr = mgr.classify_resume(text, "logreg")
+        p_svm = mgr.classify_resume(text, "svm")
+        p_ch = mgr.classify_resume(text, "champion")
+        probes = [{
+            "probe_id": "synthetic_0",
+            "text": text,
+            "predictions": {
+                "logreg": {"predicted_category": p_lr["predicted_category"], "confidence": p_lr["confidence"]},
+                "svm": {"predicted_category": p_svm["predicted_category"], "confidence": p_svm["confidence"]},
+                "champion": {"predicted_category": p_ch["predicted_category"], "confidence": p_ch["confidence"]},
+            },
+        }]
+        probes_file = os.path.join(tmpdir, "parity_probes.json")
+        with open(probes_file, "w") as f:
+            json.dump(probes, f)
+        manifest_path = os.path.join(tmpdir, "manifest.json")
+        with open(manifest_path, "r") as f:
+            manifest = json.load(f)
+        manifest["artifact_checksums"]["parity_probes.json"] = _sha256(probes_file)
+        with open(manifest_path, "w") as f:
+            json.dump(manifest, f)
+        assert run_parity_check(tmpdir) == 0
+
+
 def test_pytorch_ann_and_packed_sequence_architectures():
-    torch = pytest.importorskip("torch")
+    import torch
     from app.ml.classifiers import ResumeANN, SequenceClassifier
 
     ann = ResumeANN(input_dim=20, hidden1=16, hidden2=8, num_classes=3, dropout=0.1)
     ann.eval()
-    x_ann = torch.randn(2, 20)
-    out_ann = ann(x_ann)
+    out_ann = ann(torch.randn(2, 20))
     assert out_ann.shape == (2, 3)
 
     for rtype in ("rnn", "lstm", "bilstm"):

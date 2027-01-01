@@ -23,7 +23,16 @@ from app.ml.preprocessing import (
 logger = logging.getLogger(__name__)
 
 SUPPORTED_SELECTORS = ("champion", "logreg", "svm", "ann", "rnn", "lstm", "bilstm", "distilbert")
-CONCRETE_CLASSIFIERS = ("logreg", "svm", "ann", "rnn", "lstm", "bilstm", "distilbert")
+EXPECTED_CLASSIFIER_TYPES: Dict[str, str] = {
+    "logreg": "sklearn",
+    "svm": "sklearn",
+    "ann": "pytorch_ann",
+    "rnn": "pytorch_seq",
+    "lstm": "pytorch_seq",
+    "bilstm": "pytorch_seq",
+    "distilbert": "hf_distilbert",
+}
+ALLOWED_TRAINING_STATUSES = {"COMPLETED", "SMOKE_TEST"}
 EXPECTED_SCHEMA_VERSION = 2
 
 
@@ -82,9 +91,9 @@ class ArtifactManager:
             raise ValueError(f"Artifact path escapes base directory: {rel_path!r}")
         return real_target
 
-    def load_artifacts(self) -> None:
+    def load_artifacts(self, artifacts_dir: Optional[str] = None) -> None:
         settings = get_settings()
-        base_dir = os.path.abspath(settings.artifacts_dir)
+        base_dir = os.path.abspath(artifacts_dir or settings.artifacts_dir)
         manifest_path = os.path.join(base_dir, "manifest.json")
 
         if not os.path.exists(manifest_path):
@@ -105,9 +114,22 @@ class ArtifactManager:
                     f"expected schema_version={EXPECTED_SCHEMA_VERSION}."
                 )
 
-            for req_key in ("model_version", "training_status", "champion_models", "classifiers", "ordered_classes", "artifact_checksums"):
+            for req_key in (
+                "model_version",
+                "training_status",
+                "champion_models",
+                "classifiers",
+                "ordered_classes",
+                "artifact_checksums",
+            ):
                 if req_key not in manifest:
                     raise ValueError(f"Manifest missing required field: {req_key}")
+
+            t_status = manifest.get("training_status")
+            if t_status not in ALLOWED_TRAINING_STATUSES:
+                raise ValueError(
+                    f"Invalid training_status={t_status!r}; allowed: {sorted(ALLOWED_TRAINING_STATUSES)}."
+                )
 
             checksums: Dict[str, str] = manifest["artifact_checksums"]
             if not isinstance(checksums, dict) or not checksums:
@@ -138,61 +160,112 @@ class ArtifactManager:
                 if req_art not in verified_files:
                     raise FileNotFoundError(f"Required artifact missing from manifest: {req_art}")
 
-            # Validate declared classifiers are backed by verified files
+            # Validate declared classifiers and expected types
             classifiers_map: Dict[str, Dict[str, str]] = manifest["classifiers"]
+            if not isinstance(classifiers_map, dict) or not classifiers_map:
+                raise ValueError("Manifest classifiers must be a non-empty mapping.")
+
             for cid, meta in classifiers_map.items():
-                if cid not in CONCRETE_CLASSIFIERS:
+                if cid not in EXPECTED_CLASSIFIER_TYPES:
                     raise ValueError(f"Unknown classifier identifier in manifest: {cid}")
+                if not isinstance(meta, dict) or meta.get("type") != EXPECTED_CLASSIFIER_TYPES[cid]:
+                    raise ValueError(
+                        f"Classifier '{cid}' has unexpected type={meta.get('type') if isinstance(meta, dict) else None!r}; "
+                        f"expected {EXPECTED_CLASSIFIER_TYPES[cid]!r}."
+                    )
                 art = meta.get("artifact", "")
                 self._safe_resolve(base_dir, art)
-                if meta.get("type") == "hf_distilbert":
-                    if not any(f.startswith(art + "/") for f in verified_files):
-                        raise FileNotFoundError(f"DistilBERT directory {art} has no verified files.")
+                if meta["type"] == "hf_distilbert":
+                    prefix = art + "/"
+                    if prefix + "config.json" not in verified_files:
+                        raise FileNotFoundError(f"DistilBERT missing config.json in {art}")
+                    if not (prefix + "model.safetensors" in verified_files or prefix + "pytorch_model.bin" in verified_files):
+                        raise FileNotFoundError(f"DistilBERT missing model weights in {art}")
+                    if prefix + "tokenizer_config.json" not in verified_files:
+                        raise FileNotFoundError(f"DistilBERT missing tokenizer_config.json in {art}")
+                    if not (prefix + "vocab.txt" in verified_files or prefix + "tokenizer.json" in verified_files):
+                        raise FileNotFoundError(f"DistilBERT missing tokenizer vocab in {art}")
                 elif art not in verified_files:
                     raise FileNotFoundError(f"Classifier {cid} artifact {art} not in verified checksums.")
 
+            # Validate champion classifier ID is present and known
+            champ_id = manifest["champion_models"].get("classification")
+            if not champ_id or champ_id not in classifiers_map:
+                raise ValueError(
+                    f"Invalid or missing champion classification ID {champ_id!r} in manifest champion_models."
+                )
+
+            # Validate ordered classes
             ordered_classes = manifest["ordered_classes"]
+            if not isinstance(ordered_classes, list) or not ordered_classes or not all(isinstance(c, str) for c in ordered_classes):
+                raise ValueError("Manifest ordered_classes must be a non-empty list of strings.")
             with open(self._safe_resolve(base_dir, "classes.json"), "r", encoding="utf-8") as f:
                 classes_file = json.load(f)
             if ordered_classes != classes_file:
                 raise ValueError("Manifest ordered_classes does not match classes.json.")
 
-            # Load shared preprocessors & metadata
+            # Load shared preprocessors & metadata into temporary locals before committing state
+            tfidf_obj = joblib.load(self._safe_resolve(base_dir, "tfidf_vectorizer.joblib"))
+            le_obj = None
+            le_path = os.path.join(base_dir, "label_encoder.joblib")
+            if os.path.exists(le_path):
+                le_obj = joblib.load(le_path)
+                if list(le_obj.classes_) != ordered_classes:
+                    raise ValueError("label_encoder.classes_ does not match ordered_classes.")
+
+            vocab_obj: Dict[str, int] = {}
+            if "vocab.json" in verified_files:
+                with open(self._safe_resolve(base_dir, "vocab.json"), "r", encoding="utf-8") as f:
+                    vocab_obj = json.load(f)
+                if not isinstance(vocab_obj, dict) or vocab_obj.get("<PAD>") != 0 or vocab_obj.get("<UNK>") != 1:
+                    raise ValueError("vocab.json must map '<PAD>'->0 and '<UNK>'->1.")
+
+            with open(self._safe_resolve(base_dir, "architecture_config.json"), "r", encoding="utf-8") as f:
+                arch_cfg = json.load(f)
+
+            num_classes = len(ordered_classes)
+            if "ann" in classifiers_map:
+                ann_cfg = arch_cfg.get("ann", {})
+                tfidf_dim = len(getattr(tfidf_obj, "vocabulary_", {}) or {})
+                if ann_cfg.get("num_classes") != num_classes or (tfidf_dim and ann_cfg.get("input_dim") != tfidf_dim):
+                    raise ValueError("architecture_config['ann'] dimensions do not match TF-IDF/classes.")
+
+            if any(c in classifiers_map for c in ("rnn", "lstm", "bilstm")):
+                seq_cfg = arch_cfg.get("sequence", {})
+                if seq_cfg.get("num_classes") != num_classes or seq_cfg.get("vocab_size") != len(vocab_obj):
+                    raise ValueError("architecture_config['sequence'] dimensions do not match vocab/classes.")
+
+            with open(self._safe_resolve(base_dir, "metrics_summary.json"), "r", encoding="utf-8") as f:
+                metrics_sum = json.load(f)
+
+            matching_cfg = dict(self.matching_config)
+            if "matching_config.json" in verified_files:
+                with open(self._safe_resolve(base_dir, "matching_config.json"), "r", encoding="utf-8") as f:
+                    matching_cfg = json.load(f)
+
+            # Commit verified state, then startup-load the champion classifier BEFORE marking artifacts_loaded=True
             self._reset_state(None)
             self._base_dir = base_dir
             self.manifest = manifest
             self.manifest_verified = True
             self.ordered_classes = ordered_classes
-            self.tfidf = joblib.load(self._safe_resolve(base_dir, "tfidf_vectorizer.joblib"))
+            self.tfidf = tfidf_obj
+            self.label_encoder = le_obj
+            self.vocab = vocab_obj
+            self.arch_config = arch_cfg
+            self.metrics_summary = metrics_sum
+            self.matching_config = matching_cfg
 
-            le_path = os.path.join(base_dir, "label_encoder.joblib")
-            if os.path.exists(le_path):
-                self.label_encoder = joblib.load(le_path)
-                if list(self.label_encoder.classes_) != ordered_classes:
-                    raise ValueError("label_encoder.classes_ does not match ordered_classes.")
-
-            if "vocab.json" in verified_files:
-                with open(self._safe_resolve(base_dir, "vocab.json"), "r", encoding="utf-8") as f:
-                    self.vocab = json.load(f)
-
-            with open(self._safe_resolve(base_dir, "architecture_config.json"), "r", encoding="utf-8") as f:
-                self.arch_config = json.load(f)
-
-            with open(self._safe_resolve(base_dir, "metrics_summary.json"), "r", encoding="utf-8") as f:
-                self.metrics_summary = json.load(f)
-
-            if "matching_config.json" in verified_files:
-                with open(self._safe_resolve(base_dir, "matching_config.json"), "r", encoding="utf-8") as f:
-                    self.matching_config = json.load(f)
-
-            # Startup-load the champion classifier only; others lazy-load on demand
-            champ_id = manifest["champion_models"].get("classification")
-            if champ_id and champ_id in classifiers_map:
-                self._ensure_classifier_loaded(champ_id)
+            self._ensure_classifier_loaded(champ_id)
 
             self.artifacts_loaded = True
             self.unavailable_reason = None
-            logger.info("Verified and loaded schema v2 artifacts (version=%s, champion=%s).", self.model_version, champ_id)
+            logger.info(
+                "Verified and loaded schema v2 artifacts (version=%s, status=%s, champion=%s).",
+                self.model_version,
+                self.training_status,
+                champ_id,
+            )
         except Exception as exc:
             self._reset_state(f"Artifact verification/loading failed: {exc}")
             logger.error(self.unavailable_reason)
@@ -206,6 +279,10 @@ class ArtifactManager:
         if not self.artifacts_loaded:
             return "NOT_TRAINED"
         return str(self.manifest.get("training_status", "COMPLETED"))
+
+    @property
+    def is_smoke_artifact(self) -> bool:
+        return self.artifacts_loaded and self.training_status == "SMOKE_TEST"
 
     @property
     def champion_classifier_id(self) -> Optional[str]:
@@ -228,47 +305,52 @@ class ArtifactManager:
         ctype = meta["type"]
         art_path = self._safe_resolve(self._base_dir, meta["artifact"])
 
-        if ctype == "sklearn":
-            model = joblib.load(art_path)
-        elif ctype == "pytorch_ann":
-            import torch
-            from app.ml.classifiers import ResumeANN
+        try:
+            if ctype == "sklearn":
+                model = joblib.load(art_path)
+            elif ctype == "pytorch_ann":
+                import torch
+                from app.ml.classifiers import ResumeANN
 
-            cfg = self.arch_config["ann"]
-            model = ResumeANN(
-                input_dim=cfg["input_dim"],
-                hidden1=cfg["hidden1"],
-                hidden2=cfg["hidden2"],
-                num_classes=cfg["num_classes"],
-                dropout=cfg["dropout"],
-            )
-            state = torch.load(art_path, map_location="cpu", weights_only=True)
-            model.load_state_dict(state, strict=True)
-            model.eval()
-        elif ctype == "pytorch_seq":
-            import torch
-            from app.ml.classifiers import SequenceClassifier
+                cfg = self.arch_config["ann"]
+                model = ResumeANN(
+                    input_dim=cfg["input_dim"],
+                    hidden1=cfg["hidden1"],
+                    hidden2=cfg["hidden2"],
+                    num_classes=cfg["num_classes"],
+                    dropout=cfg["dropout"],
+                )
+                state = torch.load(art_path, map_location="cpu", weights_only=True)
+                model.load_state_dict(state, strict=True)
+                model.eval()
+            elif ctype == "pytorch_seq":
+                import torch
+                from app.ml.classifiers import SequenceClassifier
 
-            cfg = self.arch_config["sequence"]
-            model = SequenceClassifier(
-                vocab_size=cfg["vocab_size"],
-                embed_dim=cfg["embed_dim"],
-                hidden_dim=cfg["hidden_dim"],
-                num_classes=cfg["num_classes"],
-                rnn_type=classifier_id,
-                dropout=cfg["dropout"],
-            )
-            state = torch.load(art_path, map_location="cpu", weights_only=True)
-            model.load_state_dict(state, strict=True)
-            model.eval()
-        elif ctype == "hf_distilbert":
-            from transformers import AutoModelForSequenceClassification, AutoTokenizer
+                cfg = self.arch_config["sequence"]
+                model = SequenceClassifier(
+                    vocab_size=cfg["vocab_size"],
+                    embed_dim=cfg["embed_dim"],
+                    hidden_dim=cfg["hidden_dim"],
+                    num_classes=cfg["num_classes"],
+                    rnn_type=classifier_id,
+                    dropout=cfg["dropout"],
+                )
+                state = torch.load(art_path, map_location="cpu", weights_only=True)
+                model.load_state_dict(state, strict=True)
+                model.eval()
+            elif ctype == "hf_distilbert":
+                from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-            self._distilbert_tokenizer = AutoTokenizer.from_pretrained(art_path, local_files_only=True)
-            model = AutoModelForSequenceClassification.from_pretrained(art_path, local_files_only=True)
-            model.eval()
-        else:
-            raise RuntimeError(f"Unsupported classifier type '{ctype}' in manifest.")
+                self._distilbert_tokenizer = AutoTokenizer.from_pretrained(art_path, local_files_only=True)
+                model = AutoModelForSequenceClassification.from_pretrained(art_path, local_files_only=True)
+                model.eval()
+            else:
+                raise RuntimeError(f"Unsupported classifier type '{ctype}' in manifest.")
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            raise RuntimeError(f"Failed to load classifier '{classifier_id}': {exc}") from exc
 
         self._loaded_classifiers[classifier_id] = model
         return model
@@ -277,44 +359,54 @@ class ArtifactManager:
         model = self._ensure_classifier_loaded(classifier_id)
         ctype = self.manifest["classifiers"][classifier_id]["type"]
 
-        if ctype == "sklearn":
-            vec = self.tfidf.transform([preprocess_for_tfidf(text)])
-            return model.predict_proba(vec)[0]
+        try:
+            if ctype == "sklearn":
+                vec = self.tfidf.transform([preprocess_for_tfidf(text)])
+                probs = np.asarray(model.predict_proba(vec)[0], dtype=float)
+            elif ctype == "pytorch_ann":
+                import torch
 
-        import torch
+                vec = self.tfidf.transform([preprocess_for_tfidf(text)]).toarray()
+                xb = torch.tensor(vec, dtype=torch.float32)
+                with torch.inference_mode():
+                    probs = torch.softmax(model(xb), dim=1).numpy()[0]
+            elif ctype == "pytorch_seq":
+                import torch
 
-        if ctype == "pytorch_ann":
-            vec = self.tfidf.transform([preprocess_for_tfidf(text)]).toarray()
-            xb = torch.tensor(vec, dtype=torch.float32)
-            with torch.inference_mode():
-                return torch.softmax(model(xb), dim=1).numpy()[0]
+                max_len = int(self.arch_config["sequence"].get("max_seq_len", 256))
+                tokens = preprocess_for_sequence(text)[:max_len]
+                ids = [self.vocab.get(t, 1) for t in tokens]
+                length = max(1, len(ids))
+                if len(ids) < max_len:
+                    ids += [0] * (max_len - len(ids))
+                xb = torch.tensor([ids], dtype=torch.long)
+                lb = torch.tensor([length], dtype=torch.long)
+                with torch.inference_mode():
+                    probs = torch.softmax(model(xb, lb), dim=1).numpy()[0]
+            elif ctype == "hf_distilbert":
+                import torch
 
-        if ctype == "pytorch_seq":
-            max_len = int(self.arch_config["sequence"].get("max_seq_len", 256))
-            tokens = preprocess_for_sequence(text)[:max_len]
-            ids = [self.vocab.get(t, 1) for t in tokens]
-            length = max(1, len(ids))
-            if len(ids) < max_len:
-                ids += [0] * (max_len - len(ids))
-            xb = torch.tensor([ids], dtype=torch.long)
-            lb = torch.tensor([length], dtype=torch.long)
-            with torch.inference_mode():
-                return torch.softmax(model(xb, lb), dim=1).numpy()[0]
+                max_len = int(self.arch_config.get("distilbert", {}).get("max_length", 256))
+                enc = self._distilbert_tokenizer(
+                    [preprocess_for_transformer(text)],
+                    padding=True,
+                    truncation=True,
+                    max_length=max_len,
+                    return_tensors="pt",
+                )
+                with torch.inference_mode():
+                    logits = model(input_ids=enc["input_ids"], attention_mask=enc["attention_mask"]).logits
+                    probs = torch.softmax(logits, dim=1).numpy()[0]
+            else:
+                raise RuntimeError(f"Unsupported classifier type: {ctype}")
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            raise RuntimeError(f"Inference failed for classifier '{classifier_id}': {exc}") from exc
 
-        if ctype == "hf_distilbert":
-            max_len = int(self.arch_config.get("distilbert", {}).get("max_length", 256))
-            enc = self._distilbert_tokenizer(
-                [preprocess_for_transformer(text)],
-                padding=True,
-                truncation=True,
-                max_length=max_len,
-                return_tensors="pt",
-            )
-            with torch.inference_mode():
-                logits = model(input_ids=enc["input_ids"], attention_mask=enc["attention_mask"]).logits
-                return torch.softmax(logits, dim=1).numpy()[0]
-
-        raise RuntimeError(f"Unsupported classifier type: {ctype}")
+        if probs.shape != (len(self.ordered_classes),) or not np.all(np.isfinite(probs)):
+            raise RuntimeError(f"Invalid probability output shape or values from '{classifier_id}'.")
+        return probs
 
     def classify_resume(self, text: str, model_name: str = "champion") -> Dict[str, Any]:
         """Classify resume text using requested selector or champion. Never silently substitutes."""

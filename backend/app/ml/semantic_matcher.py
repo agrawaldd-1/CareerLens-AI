@@ -2,7 +2,7 @@
 
 import hashlib
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List
 
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -19,24 +19,55 @@ from app.ml.skill_taxonomy import (
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_SBERT_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+
 
 class SemanticMatchingEngine:
-    """Manages SBERT (when enabled) or TF-IDF cosine similarity + hybrid scoring."""
+    """Manages verified SBERT champion (when enabled) or TF-IDF cosine fallback + hybrid scoring."""
 
     def __init__(self) -> None:
         self._sbert_model: Any = None
-        self._sbert_name: str = "sentence-transformers/all-MiniLM-L6-v2"
+        self._sbert_name: str = DEFAULT_SBERT_MODEL
         self._embedding_cache: Dict[str, np.ndarray] = {}
+
+    def resolve_configured_sbert_name(self) -> str:
+        """Resolve SBERT champion from matching_config and cross-check against manifest."""
+        if not artifact_manager.artifacts_loaded:
+            return DEFAULT_SBERT_MODEL
+        cfg_model = artifact_manager.matching_config.get("sbert_model")
+        manifest_model = artifact_manager.manifest.get("champion_models", {}).get("semantic_matching")
+        if cfg_model and manifest_model and cfg_model != manifest_model:
+            logger.warning(
+                "matching_config sbert_model (%s) differs from manifest semantic_matching (%s); using manifest champion.",
+                cfg_model,
+                manifest_model,
+            )
+            return manifest_model
+        return manifest_model or cfg_model or DEFAULT_SBERT_MODEL
 
     def load_sbert_if_enabled(self) -> None:
         settings = get_settings()
+        target_name = self.resolve_configured_sbert_name()
+
         if not settings.load_pretrained_sbert:
+            self._sbert_model = None
+            self._embedding_cache.clear()
             logger.info("LOAD_PRETRAINED_SBERT=false; using lightweight TF-IDF semantic fallback.")
             return
+
+        if self._sbert_model is not None and self._sbert_name == target_name:
+            return
+
+        # Reset stale model and embedding cache before switching
+        self._sbert_model = None
+        self._embedding_cache.clear()
+        self._sbert_name = target_name
+
         try:
             from sentence_transformers import SentenceTransformer
-            self._sbert_model = SentenceTransformer(self._sbert_name)
-            logger.info("Loaded SBERT model: %s", self._sbert_name)
+
+            self._sbert_model = SentenceTransformer(target_name)
+            logger.info("Loaded pretrained SBERT champion: %s (not domain fine-tuned).", target_name)
         except Exception as exc:
             logger.warning("Could not load SBERT (%s); falling back to TF-IDF cosine similarity.", exc)
             self._sbert_model = None
@@ -86,7 +117,6 @@ class SemanticMatchingEngine:
             best_per_b = sim_matrix.max(axis=1)
             return float(np.clip(best_per_b.mean(), 0.0, 1.0))
 
-        # Lightweight deterministic TF-IDF cosine fallback
         vec = TfidfVectorizer(ngram_range=(1, 2), stop_words="english")
         try:
             mat = vec.fit_transform([text_a, text_b])
@@ -106,7 +136,11 @@ class SemanticMatchingEngine:
         jd_responsibilities: str = "",
         jd_qualifications: str = "",
     ) -> Dict[str, Any]:
-        """Execute hybrid Resume-JD matching & 4-tier skill gap analysis."""
+        """Execute hybrid Resume-JD matching & skill gap analysis.
+
+        Confirmed skill coverage counts exact matches and verified aliases only.
+        Semantic-only matches are placed in related_skills (related_unverified).
+        """
         resume_skills = set(extract_known_skills(resume_text))
         req_norm = [normalize_skill(s) for s in jd_required_skills if s.strip()]
         if not req_norm:
@@ -133,7 +167,6 @@ class SemanticMatchingEngine:
                     evidence_snippets.append(snippet)
                 continue
 
-            # Check related-but-unverified technologies
             rels = get_related_skills(sk) & resume_skills
             if rels:
                 rel_str = ", ".join(sorted(rels))
@@ -146,15 +179,14 @@ class SemanticMatchingEngine:
                 })
                 continue
 
-            # Check semantic similarity against skills section if SBERT is available
             skills_sec = resume_sections.get("skills", resume_text[:1000])
-            sem_sim = self.compute_text_similarity(skills_sec, sk) if self._sbert_model is not None else 0.0
+            sem_sim = self.compute_text_similarity(skills_sec, sk)
             if sem_sim >= 0.65:
-                matched_skills.append({
+                related_skills.append({
                     "skill": sk,
-                    "status": "semantic_match",
+                    "status": "related_unverified",
                     "similarity": round(sem_sim, 3),
-                    "evidence_snippet": f"Semantic match in skills section (similarity={sem_sim:.2f}).",
+                    "evidence_snippet": f"Semantic-only similarity in skills section (similarity={sem_sim:.2f}; unverified).",
                     "matched_alias": None,
                 })
             else:
@@ -167,9 +199,9 @@ class SemanticMatchingEngine:
                 })
 
         total_target = len(all_target_skills)
+        # Confirmed skill coverage uses exact matches and verified aliases only
         skill_coverage = (len(matched_skills) / total_target * 100.0) if total_target > 0 else 0.0
 
-        # Section-wise semantic similarity
         sem_doc = self.compute_text_similarity(resume_text, jd_description)
         sem_resp = self.compute_text_similarity(
             resume_sections.get("experience", "") + "\n" + resume_sections.get("projects", ""),
@@ -253,7 +285,7 @@ class SemanticMatchingEngine:
             recs.append({
                 "type": "related_skill_clarification",
                 "text": (
-                    f"You have experience with related technologies for ({rel_list}). "
+                    f"You have related or unverified evidence for ({rel_list}). "
                     "If you have used these target tools directly, state them explicitly; otherwise highlight transferable concepts."
                 ),
                 "supporting_evidence": related_skills[0].get("evidence_snippet", ""),

@@ -28,6 +28,8 @@ def test_health_and_ready(client):
     assert r2.status_code == 200
     body = r2.json()
     assert "artifacts_loaded" in body
+    assert body["model_ready"] is False
+    assert body["database_ready"] is False
     assert body["training_status"] == "NOT_TRAINED"
 
 
