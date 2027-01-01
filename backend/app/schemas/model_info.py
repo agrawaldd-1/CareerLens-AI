@@ -25,7 +25,12 @@ class ModelsStatusResponse(BaseModel):
     schema_version: Optional[int] = None
     training_status: str
     model_version: Optional[str] = None
+    serving_profile: str = "full"
+    runtime_engine: str = "none"
+    quantization_precision: str = "none"
+    model_variant: str = "untrained"
     champion_models: Dict[str, str] = Field(default_factory=dict)
     available_classifiers: List[str] = Field(default_factory=list)
+    evaluated_models: List[str] = Field(default_factory=list)
     semantic_model: str
     unavailable_reason: Optional[str] = None

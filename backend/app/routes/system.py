@@ -13,6 +13,7 @@ async def health_check():
     return {
         "status": "ok",
         "service": "CareerLens AI API",
+        "serving_profile": artifact_manager.serving_profile,
         "semantic_model": semantic_engine.active_semantic_model_name,
     }
 
@@ -31,6 +32,10 @@ async def readiness_check():
         "artifacts_loaded": artifact_manager.artifacts_loaded,
         "manifest_verified": artifact_manager.manifest_verified,
         "is_smoke_artifact": artifact_manager.is_smoke_artifact,
+        "serving_profile": artifact_manager.serving_profile,
+        "runtime_engine": artifact_manager.runtime_engine,
+        "quantization_precision": artifact_manager.quantization_precision,
+        "model_variant": artifact_manager.model_variant,
         "schema_version": artifact_manager.manifest.get("schema_version") if artifact_manager.artifacts_loaded else None,
         "training_status": artifact_manager.training_status,
         "model_version": artifact_manager.model_version,

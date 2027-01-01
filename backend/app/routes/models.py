@@ -16,6 +16,11 @@ router = APIRouter(prefix="/api/models", tags=["Models"])
 
 @router.get("", response_model=ModelsStatusResponse)
 async def get_models_status():
+    evaluated = [
+        m.get("classifier_id") or m.get("model")
+        for m in artifact_manager.metrics_summary.get("classification", [])
+        if isinstance(m, dict)
+    ]
     return ModelsStatusResponse(
         artifacts_loaded=artifact_manager.artifacts_loaded,
         manifest_verified=artifact_manager.manifest_verified,
@@ -23,8 +28,13 @@ async def get_models_status():
         schema_version=artifact_manager.manifest.get("schema_version") if artifact_manager.artifacts_loaded else None,
         training_status=artifact_manager.training_status,
         model_version=artifact_manager.model_version if artifact_manager.artifacts_loaded else None,
+        serving_profile=artifact_manager.serving_profile,
+        runtime_engine=artifact_manager.runtime_engine,
+        quantization_precision=artifact_manager.quantization_precision,
+        model_variant=artifact_manager.model_variant,
         champion_models=artifact_manager.manifest.get("champion_models", {}) if artifact_manager.artifacts_loaded else {},
         available_classifiers=artifact_manager.available_classifiers(),
+        evaluated_models=evaluated,
         semantic_model=semantic_engine.active_semantic_model_name,
         unavailable_reason=artifact_manager.unavailable_reason,
     )
@@ -37,6 +47,7 @@ async def get_models_metrics():
             "artifacts_loaded": False,
             "is_smoke_artifact": False,
             "training_status": "NOT_TRAINED",
+            "serving_profile": artifact_manager.serving_profile,
             "message": artifact_manager.unavailable_reason,
             "champion_models": {},
             "classification": [],
@@ -49,7 +60,12 @@ async def get_models_metrics():
         "is_smoke_artifact": artifact_manager.is_smoke_artifact,
         "training_status": artifact_manager.training_status,
         "model_version": artifact_manager.model_version,
+        "serving_profile": artifact_manager.serving_profile,
+        "runtime_engine": artifact_manager.runtime_engine,
+        "quantization_precision": artifact_manager.quantization_precision,
+        "model_variant": artifact_manager.model_variant,
         "champion_models": artifact_manager.manifest.get("champion_models", {}),
+        "quantization": artifact_manager.manifest.get("quantization"),
         **artifact_manager.metrics_summary,
     }
 

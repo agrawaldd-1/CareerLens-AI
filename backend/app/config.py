@@ -1,7 +1,7 @@
 """Application configuration and environment validation."""
 
 from functools import lru_cache
-from typing import List
+from typing import List, Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -26,11 +26,16 @@ class Settings(BaseSettings):
 
     allowed_origins: str = Field(default="http://localhost:5173,http://127.0.0.1:5173")
     artifacts_dir: str = Field(default="./artifacts")
+    inference_profile: Literal["full", "lightweight"] = Field(default="full")
 
     max_upload_size_mb: int = Field(default=5, ge=1, le=20)
     max_batch_size: int = Field(default=5, ge=1, le=10)
     rate_limit_requests: int = Field(default=60, ge=5, le=1000)
     rate_limit_window_seconds: int = Field(default=60, ge=10, le=3600)
+
+    onnx_intra_op_threads: int = Field(default=1, ge=1, le=8)
+    onnx_inter_op_threads: int = Field(default=1, ge=1, le=4)
+    max_concurrent_inferences: int = Field(default=2, ge=1, le=16)
 
     # Optional Gemini integration (disabled by default)
     gemini_enabled: bool = Field(default=False)

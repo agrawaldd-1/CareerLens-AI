@@ -44,11 +44,22 @@ export default function ModelLabPage() {
               {' · '}Artifacts: {status.artifacts_loaded ? `LOADED (v${status.model_version})` : 'NOT YET LOADED'}
             </div>
             <div>
+              Profile: <strong>{status.serving_profile || 'full'}</strong>
+              {' · '}Runtime: <strong>{status.runtime_engine || 'none'}</strong>
+              {' · '}Precision: <strong>{status.quantization_precision || 'none'}</strong>
+              {status.model_variant && status.model_variant !== 'untrained' && (
+                <> {' · '}Variant: <strong>{status.model_variant}</strong></>
+              )}
+            </div>
+            <div>
               Active Semantic Model: <strong>{activeSemantic || 'tfidf-cosine-fallback'}</strong>
               {championClassifier && <> · Selected Champion: <strong>{championClassifier}</strong></>}
             </div>
             {status.available_classifiers?.length > 0 && (
-              <div>Available Classifiers: <strong>{status.available_classifiers.join(', ')}</strong></div>
+              <div>Available Inference Selectors: <strong>{status.available_classifiers.join(', ')}</strong></div>
+            )}
+            {status.evaluated_models?.length > 0 && (
+              <div>Evaluated Research Models: <strong>{status.evaluated_models.join(', ')}</strong></div>
             )}
             {!status.artifacts_loaded && (
               <p className="pt-1">
@@ -68,6 +79,18 @@ export default function ModelLabPage() {
           </div>
         ))}
       </div>
+
+      {metrics?.quantization && (
+        <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+          <h2 className="font-bold">ONNX INT8 Optimization Summary ({metrics.model_variant || 'distilbert-onnx-int8'})</h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+            <div>Original Safetensors: <strong>{metrics.quantization.original_safetensors_mb} MB</strong></div>
+            <div>INT8 ONNX: <strong>{metrics.quantization.int8_onnx_mb} MB</strong> ({metrics.quantization.compression_ratio}x)</div>
+            <div>Probe Agreement (INT8): <strong>{metrics.quantization.probe_agreement_int8}</strong></div>
+            <div>Warm ONNX Latency: <strong>{metrics.quantization.int8_warm_latency_ms} ms</strong></div>
+          </div>
+        </div>
+      )}
 
       {metrics?.champion_test_metrics && (
         <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
