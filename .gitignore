@@ -20,6 +20,7 @@ wheels/
 .installed.cfg
 *.egg
 .venv/
+.venv_*/
 venv/
 ENV/
 env/
@@ -36,6 +37,7 @@ frontend/.env
 backend/artifacts/*
 !backend/artifacts/.gitkeep
 backend/artifacts_smoke/
+backend/artifacts_lightweight/
 *.pt
 *.pth
 *.bin
