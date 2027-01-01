@@ -1,6 +1,8 @@
 """API integration tests for auth, ownership isolation, file validation, model dispatch, and analysis."""
 
 import io
+import os
+import pytest
 from docx import Document
 
 
@@ -145,3 +147,55 @@ def test_classify_invalid_selector_422_and_untrained_503(client):
         },
     )
     assert untrained.status_code == 503
+
+
+SMOKE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "artifacts_smoke"))
+
+
+@pytest.mark.skipif(not os.path.exists(os.path.join(SMOKE_DIR, "manifest.json")), reason="Local smoke artifacts not present")
+def test_smoke_artifacts_api_endpoints_and_dispatch(client, monkeypatch):
+    from app.ml.artifact_manager import artifact_manager
+    from app.ml.semantic_matcher import semantic_engine
+
+    artifact_manager.load_artifacts(artifacts_dir=SMOKE_DIR)
+    try:
+        tok = _register_and_login(client, "smokeapi@example.com")
+        headers = {"Authorization": f"Bearer {tok}"}
+
+        r_ready = client.get("/ready")
+        assert r_ready.status_code == 200
+        ready = r_ready.json()
+        assert ready["model_ready"] is True
+        assert ready["database_ready"] is False
+        assert ready["is_smoke_artifact"] is True
+        assert ready["training_status"] == "SMOKE_TEST"
+
+        r_models = client.get("/api/models")
+        assert r_models.status_code == 200
+        m = r_models.json()
+        assert m["training_status"] == "SMOKE_TEST"
+        assert m["is_smoke_artifact"] is True
+        assert m["champion_models"]["classification"] == "distilbert"
+        assert set(m["available_classifiers"]) == {"logreg", "svm", "ann", "rnn", "lstm", "bilstm", "distilbert"}
+        assert m["semantic_model"] == semantic_engine.active_semantic_model_name
+
+        r_metrics = client.get("/api/models/metrics")
+        assert r_metrics.status_code == 200
+        met = r_metrics.json()
+        assert met["training_status"] == "SMOKE_TEST"
+        assert met["champion_test_metrics"]["classifier_id"] == "distilbert"
+
+        sample_text = "Skills: Python, PyTorch, Hugging Face Transformers, FastAPI, MongoDB, NLP."
+        for sel, expected_used in [("champion", "distilbert"), ("logreg", "logreg"), ("svm", "svm"), ("ann", "ann"), ("bilstm", "bilstm")]:
+            resp = client.post(
+                "/api/models/classify",
+                headers=headers,
+                json={"text": sample_text, "model_name": sel},
+            )
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["model_used"] == expected_used
+            assert body["model_version"] == "1.1.0"
+            assert len(body["top_predictions"]) == 3
+    finally:
+        artifact_manager._reset_state("Model artifacts have not been loaded yet.")
