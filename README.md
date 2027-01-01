@@ -107,6 +107,9 @@ npm run dev
 - [`docs/MODEL_TRAINING.md`](docs/MODEL_TRAINING.md) — Training methodology & architectures
 - [`docs/FULL_TRAINING_REPORT.md`](docs/FULL_TRAINING_REPORT.md) — Verified full-training metrics (`DistilBERT` test macro F1: `0.7742`, accuracy: `0.8390`)
 - [`docs/FINAL_INTEGRATION_REPORT.md`](docs/FINAL_INTEGRATION_REPORT.md) — Artifact installation, environment compatibility & integration status
+- [`docs/LIVE_MONGODB_INTEGRATION_REPORT.md`](docs/LIVE_MONGODB_INTEGRATION_REPORT.md) — Live MongoDB Atlas & browser E2E verification
+- [`docs/RESOURCE_BENCHMARK_REPORT.md`](docs/RESOURCE_BENCHMARK_REPORT.md) — Local CPU RAM (`1,110.3 MB` peak) & latency benchmarks
+- [`docs/DEPLOYMENT_READINESS.md`](docs/DEPLOYMENT_READINESS.md) — Hosting requirements & environment specification
 - [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md) — Evaluation methodology & metrics
 - [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — Model cards, intended use & limitations
 - [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md) — REST API reference
