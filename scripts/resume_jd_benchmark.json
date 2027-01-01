@@ -1,0 +1,87 @@
+{
+  "metadata": {
+    "name": "CareerLens-AI Anonymized Resume-JD Evaluation Benchmark",
+    "version": "1.0.0",
+    "purpose": "Evaluation-only benchmark for comparing semantic matching & hybrid scoring models. Not for training.",
+    "rubric": {
+      "3": "Strong Fit — Core technical stack, domain experience, and qualifications align directly.",
+      "2": "Partial Fit — Significant overlap in foundational skills; missing some specialized requirements.",
+      "1": "Tangential — Minimal or transferable overlap only; different primary specialization.",
+      "0": "Irrelevant — Unrelated domain and skill set."
+    }
+  },
+  "pairs": [
+    {
+      "id": "pair_01",
+      "jd_title": "Machine Learning Engineer",
+      "jd_text": "Seeking an ML Engineer with strong Python, PyTorch, Hugging Face Transformers, NLP preprocessing, REST API deployment with FastAPI, and MongoDB experience. Experience fine-tuning BERT/DistilBERT and evaluating models with F1 and NDCG preferred.",
+      "jd_required_skills": ["Python", "PyTorch", "Transformers", "NLP", "FastAPI", "MongoDB"],
+      "jd_preferred_skills": ["DistilBERT", "Hugging Face", "REST API"],
+      "resume_text": "ML Engineer with 3 years building NLP pipelines in Python and PyTorch. Fine-tuned DistilBERT and Sentence-BERT models for text classification and semantic search. Deployed inference microservices using FastAPI and MongoDB Atlas.",
+      "relevance_label": 3
+    },
+    {
+      "id": "pair_02",
+      "jd_title": "Machine Learning Engineer",
+      "jd_text": "Seeking an ML Engineer with strong Python, PyTorch, Hugging Face Transformers, NLP preprocessing, REST API deployment with FastAPI, and MongoDB experience.",
+      "jd_required_skills": ["Python", "PyTorch", "Transformers", "NLP", "FastAPI", "MongoDB"],
+      "jd_preferred_skills": ["DistilBERT", "Hugging Face"],
+      "resume_text": "Data Analyst proficient in Python, pandas, scikit-learn, SQL, and Tableau. Built customer churn Logistic Regression models and interactive BI dashboards. Familiar with basic REST APIs.",
+      "relevance_label": 2
+    },
+    {
+      "id": "pair_03",
+      "jd_title": "Machine Learning Engineer",
+      "jd_text": "Seeking an ML Engineer with strong Python, PyTorch, Hugging Face Transformers, NLP preprocessing, REST API deployment with FastAPI, and MongoDB experience.",
+      "jd_required_skills": ["Python", "PyTorch", "Transformers", "NLP", "FastAPI", "MongoDB"],
+      "jd_preferred_skills": ["DistilBERT"],
+      "resume_text": "Frontend React Developer specializing in TypeScript, Tailwind CSS, Next.js, and responsive UI design. Integrated GraphQL and REST APIs for e-commerce storefronts.",
+      "relevance_label": 1
+    },
+    {
+      "id": "pair_04",
+      "jd_title": "Machine Learning Engineer",
+      "jd_text": "Seeking an ML Engineer with strong Python, PyTorch, Hugging Face Transformers, NLP preprocessing, REST API deployment with FastAPI, and MongoDB experience.",
+      "jd_required_skills": ["Python", "PyTorch", "Transformers", "NLP", "FastAPI", "MongoDB"],
+      "jd_preferred_skills": [],
+      "resume_text": "Executive Pastry Chef with 8 years managing commercial bakery operations, menu costing, food safety compliance, and inventory control.",
+      "relevance_label": 0
+    },
+    {
+      "id": "pair_05",
+      "jd_title": "Full Stack React & FastAPI Developer",
+      "jd_text": "Looking for a Full Stack Developer skilled in React, Tailwind CSS, JavaScript, Python, FastAPI, MongoDB, and JWT authentication. Experience with CI/CD and Git required.",
+      "jd_required_skills": ["React", "Tailwind CSS", "Python", "FastAPI", "MongoDB", "JWT", "Git"],
+      "jd_preferred_skills": ["CI/CD", "TypeScript"],
+      "resume_text": "Full Stack Engineer experienced in React.js, Tailwind CSS, React Hook Form, Python FastAPI, PyMongo Async with MongoDB Atlas, JWT security, and GitHub Actions CI/CD.",
+      "relevance_label": 3
+    },
+    {
+      "id": "pair_06",
+      "jd_title": "Full Stack React & FastAPI Developer",
+      "jd_text": "Looking for a Full Stack Developer skilled in React, Tailwind CSS, JavaScript, Python, FastAPI, MongoDB, and JWT authentication.",
+      "jd_required_skills": ["React", "Tailwind CSS", "Python", "FastAPI", "MongoDB", "JWT"],
+      "jd_preferred_skills": ["CI/CD"],
+      "resume_text": "Backend Python Developer with Django, PostgreSQL, Celery, and AWS EC2 experience. Built REST APIs and automated unit tests with pytest.",
+      "relevance_label": 2
+    },
+    {
+      "id": "pair_07",
+      "jd_title": "Full Stack React & FastAPI Developer",
+      "jd_text": "Looking for a Full Stack Developer skilled in React, Tailwind CSS, JavaScript, Python, FastAPI, MongoDB, and JWT authentication.",
+      "jd_required_skills": ["React", "Tailwind CSS", "Python", "FastAPI", "MongoDB", "JWT"],
+      "jd_preferred_skills": [],
+      "resume_text": "Embedded C++ Firmware Engineer working on STM32 microcontrollers, RTOS, SPI/I2C drivers, and hardware-in-the-loop testing.",
+      "relevance_label": 1
+    },
+    {
+      "id": "pair_08",
+      "jd_title": "Full Stack React & FastAPI Developer",
+      "jd_text": "Looking for a Full Stack Developer skilled in React, Tailwind CSS, JavaScript, Python, FastAPI, MongoDB, and JWT authentication.",
+      "jd_required_skills": ["React", "Tailwind CSS", "Python", "FastAPI", "MongoDB", "JWT"],
+      "jd_preferred_skills": [],
+      "resume_text": "Certified Public Accountant specializing in corporate tax audits, GAAP financial reporting, and payroll reconciliation.",
+      "relevance_label": 0
+    }
+  ]
+}
