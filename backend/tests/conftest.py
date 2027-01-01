@@ -103,7 +103,11 @@ def fake_db():
 
 
 @pytest.fixture()
-def client(fake_db):
+def client(fake_db, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "mongodb_uri", "")
+    monkeypatch.setattr(get_settings(), "load_pretrained_sbert", False)
     app = create_app()
     app.dependency_overrides[get_db] = lambda: fake_db
     with TestClient(app) as c:
