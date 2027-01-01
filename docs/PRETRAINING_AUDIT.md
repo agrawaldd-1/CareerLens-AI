@@ -3,7 +3,8 @@
 ## Scope & Baseline
 - **Initial Audit Baseline:** `1b24352271cac958ab48e9c23629b8b589253592` (`main`)
 - **Final Hardening Baseline:** `cd3932fe1099f61726815e0d20332239fcdac0a9` (`main`)
-- **Model Status:** `NOT_TRAINED` (awaiting manual Google Colab execution)
+- **Smoke Verification Baseline:** `0b093d380cf6a2d6324b38ff5733b97e9f032ebe` (`main`)
+- **Model Status:** `SMOKE_VERIFIED` (smoke artifacts verified in `backend/artifacts_smoke/`; full training not yet executed)
 
 ## Audit & Hardening Corrections Implemented
 
