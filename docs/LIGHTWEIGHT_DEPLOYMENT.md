@@ -13,9 +13,10 @@
 - **Start Command:**
   `python scripts/provision_artifacts.py && uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT --workers 1`
 - **Verified Lightweight Bundle (`v1.3.0-lightweight`, `distilbert-onnx-uint8-standard`):**
-  - Archive: `careerlens_artifacts_lightweight.zip` (`114,907,606` bytes / `109.58 MB`)
-  - ZIP SHA-256: `9319983d7bac9435e1fe1dcadaf4e5e2d4e92b97d892379dd7e8349d780f6978`
+  - Archive: `careerlens_artifacts_lightweight.zip` (`114,908,171` bytes / `109.58 MB`, 9 verified files + `manifest.json`)
+  - ZIP SHA-256: `0c99a751b4f0ef8d5e6f7a60ea2b340315765665cf411d791d6e2f3b24d5a78b`
   - Model SHA-256 (`distilbert_uint8.onnx`): `8e1d89b7e0d7db8e560f4205f097f5c138521ce498adbc8b38ac5ae5df5d6db1`
+  - GitHub Release URL: `https://github.com/agrawaldd-1/CareerLens-AI/releases/download/v1.3.0-lightweight/careerlens_artifacts_lightweight.zip`
 - **Required Environment Variables:**
   - `APP_ENV=production`
   - `INFERENCE_PROFILE=lightweight`
@@ -25,7 +26,7 @@
   - `ONNX_ENABLE_CPU_MEM_ARENA=false`, `ONNX_ENABLE_MEM_PATTERN=false`
   - `MAX_CONCURRENT_INFERENCES=1`
   - `MONGODB_URI`, `MONGODB_DB_NAME=careerlens_ai`, `SECRET_KEY`, `ALLOWED_ORIGINS=<exact Vercel URL>`, `GEMINI_ENABLED=false`
-  - `ARTIFACTS_DOWNLOAD_URL` (private/signed URL, never logged) + `ARTIFACTS_ZIP_SHA256=9319983d7bac9435e1fe1dcadaf4e5e2d4e92b97d892379dd7e8349d780f6978`
+  - `ARTIFACTS_DOWNLOAD_URL=https://github.com/agrawaldd-1/CareerLens-AI/releases/download/v1.3.0-lightweight/careerlens_artifacts_lightweight.zip` + `ARTIFACTS_ZIP_SHA256=0c99a751b4f0ef8d5e6f7a60ea2b340315765665cf411d791d6e2f3b24d5a78b`
 
 ## 3. Vercel Frontend Configuration (`frontend/vercel.json`)
 - **Root Directory:** `frontend`

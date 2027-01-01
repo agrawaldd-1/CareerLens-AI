@@ -23,6 +23,7 @@ EXPECTED_UINT8_SHA256 = "8e1d89b7e0d7db8e560f4205f097f5c138521ce498adbc8b38ac5ae
 DOWNLOADS_DIR = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Downloads"
 SOURCE_ONNX = DOWNLOADS_DIR / "distilbert_uint8.onnx"
 SOURCE_VAL_REPORT = DOWNLOADS_DIR / "onnx_recovery_validation.json"
+SOURCE_TEST_REPORT = DOWNLOADS_DIR / "final_test_report.json"
 FULL_ARTIFACTS = BACKEND_DIR / "artifacts"
 OUT_DIR = BACKEND_DIR / "artifacts_lightweight"
 OUT_ZIP = BACKEND_DIR / "careerlens_artifacts_lightweight.zip"
@@ -46,6 +47,8 @@ def main() -> int:
         )
     if not SOURCE_VAL_REPORT.is_file():
         raise FileNotFoundError(f"Validation report not found: {SOURCE_VAL_REPORT}")
+    if not SOURCE_TEST_REPORT.is_file():
+        raise FileNotFoundError(f"Final test report not found: {SOURCE_TEST_REPORT}")
 
     if OUT_DIR.exists():
         shutil.rmtree(OUT_DIR)
@@ -55,11 +58,12 @@ def main() -> int:
     dest_onnx = OUT_DIR / "distilbert_uint8.onnx"
     shutil.copy2(SOURCE_ONNX, dest_onnx)
 
-    # 2. Copy tokenizer.json, classes.json, and validation report
+    # 2. Copy tokenizer.json, classes.json, and Colab evaluation reports
     dest_tok = OUT_DIR / "tokenizer.json"
     shutil.copy2(FULL_ARTIFACTS / "distilbert_classifier" / "tokenizer.json", dest_tok)
     shutil.copy2(FULL_ARTIFACTS / "classes.json", OUT_DIR / "classes.json")
     shutil.copy2(SOURCE_VAL_REPORT, OUT_DIR / "onnx_recovery_validation.json")
+    shutil.copy2(SOURCE_TEST_REPORT, OUT_DIR / "final_test_report.json")
 
     with open(OUT_DIR / "classes.json", "r", encoding="utf-8") as f:
         ordered_classes = json.load(f)
@@ -97,8 +101,15 @@ def main() -> int:
         metrics_summary = json.load(f)
     with open(SOURCE_VAL_REPORT, "r", encoding="utf-8") as f:
         val_report = json.load(f)
+    with open(SOURCE_TEST_REPORT, "r", encoding="utf-8") as f:
+        test_report = json.load(f)
+    if test_report.get("onnx_sha256") != EXPECTED_UINT8_SHA256:
+        raise ValueError(
+            f"final_test_report.json onnx_sha256 mismatch: {test_report.get('onnx_sha256')}"
+        )
 
     uint8_val = val_report["validation_selected_champion"]
+    opt_test = test_report["optimized_test_metrics"]
     orig_safetensors_mb = round((FULL_ARTIFACTS / "distilbert_classifier" / "model.safetensors").stat().st_size / (1024**2), 2)
     uint8_mb = round(dest_onnx.stat().st_size / (1024**2), 2)
 
@@ -125,18 +136,19 @@ def main() -> int:
             "quality_gate": str(uint8_val["quality_gate"]),
         },
         "held_out_test": {
-            "samples": 354,
-            "accuracy": 0.8390,
-            "macro_precision": 0.7699,
-            "macro_recall": 0.7877,
-            "macro_f1": 0.7749,
-            "weighted_f1": 0.8246,
-            "agreement_with_fp32": 0.983050847,
-            "accuracy_drop_pp": 0.0,
-            "max_probability_diff": 0.2215341329574585,
-            "low_confidence_warning_changes": 7,
-            "quality_gate": "PASS",
-            "source": "colab_final_test_report_metrics",
+            "samples": int(test_report["test_samples"]),
+            "accuracy": float(opt_test["accuracy"]),
+            "macro_precision": float(opt_test["macro_precision"]),
+            "macro_recall": float(opt_test["macro_recall"]),
+            "macro_f1": float(opt_test["macro_f1"]),
+            "weighted_f1": float(opt_test["weighted_f1"]),
+            "agreement_with_fp32": float(test_report["test_prediction_agreement"]),
+            "accuracy_drop_pp": float(test_report["accuracy_drop_pp"]),
+            "macro_f1_drop_pp": float(test_report["macro_f1_drop_pp"]),
+            "max_probability_diff": float(test_report["max_probability_difference"]),
+            "low_confidence_warning_changes": int(test_report["low_confidence_warning_changes"]),
+            "quality_gate": "PASS" if test_report.get("test_acceptance_passed") else "FAIL",
+            "source": "final_test_report.json",
         },
     }
     with open(OUT_DIR / "metrics_summary.json", "w", encoding="utf-8") as f:

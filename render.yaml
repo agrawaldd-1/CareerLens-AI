@@ -21,7 +21,7 @@ services:
       - key: ARTIFACTS_DOWNLOAD_URL
         value: https://github.com/agrawaldd-1/CareerLens-AI/releases/download/v1.3.0-lightweight/careerlens_artifacts_lightweight.zip
       - key: ARTIFACTS_ZIP_SHA256
-        value: 9319983d7bac9435e1fe1dcadaf4e5e2d4e92b97d892379dd7e8349d780f6978
+        value: 0c99a751b4f0ef8d5e6f7a60ea2b340315765665cf411d791d6e2f3b24d5a78b
       - key: ONNX_ENABLE_CPU_MEM_ARENA
         value: "false"
       - key: ONNX_ENABLE_MEM_PATTERN

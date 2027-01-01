@@ -17,7 +17,7 @@ From `onnx_recovery_validation.json` (fresh FP32 ONNX export, `MatMul + Gemm` on
 | **`UINT8_STANDARD` (Selected)** | **132.49** | **83.71%** | **77.19%** | **76.68%** | **75.62%** | **82.39%** | **96.35%** | **628.21** | **PASS** |
 
 - **Selected Variant:** `distilbert-onnx-uint8-standard` (`distilbert_uint8.onnx`, `138,924,906` bytes / `132.49 MB`, SHA-256 `8e1d89b7e0d7db8e560f4205f097f5c138521ce498adbc8b38ac5ae5df5d6db1`, `1.93x` compression vs `255.49 MB` safetensors).
-- **Held-Out Test Set (`354` samples, reported from Colab final test evaluation; `final_test_report.json` was not present on disk locally):**
+- **Held-Out Test Set (`354` samples, verified on disk in `final_test_report.json`):**
   - Original PyTorch: Accuracy `83.90%`, Macro F1 `77.42%`, Weighted F1 `82.37%`
   - `UINT8_STANDARD`: Accuracy **`83.90%`** (`0.0` pp drop), Macro Precision `76.99%`, Macro Recall `78.77%`, Macro F1 **`77.49%`**, Weighted F1 **`82.46%`**, Agreement **`98.31%`** (`98.3050847%`), Max Prob Diff `0.221534`, Low-confidence warning changes `7`, Gate: **`PASS`**.
   - Note: Probabilities are raw softmax outputs and are not presented as calibrated certainty.
