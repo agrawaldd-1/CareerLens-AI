@@ -105,6 +105,8 @@ npm run dev
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — System & ML architecture
 - [`DATASET_REPORT.md`](DATASET_REPORT.md) — Dataset research, licenses, schemas & checksums
 - [`docs/MODEL_TRAINING.md`](docs/MODEL_TRAINING.md) — Training methodology & architectures
+- [`docs/FULL_TRAINING_REPORT.md`](docs/FULL_TRAINING_REPORT.md) — Verified full-training metrics (`DistilBERT` test macro F1: `0.7742`, accuracy: `0.8390`)
+- [`docs/FINAL_INTEGRATION_REPORT.md`](docs/FINAL_INTEGRATION_REPORT.md) — Artifact installation, environment compatibility & integration status
 - [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md) — Evaluation methodology & metrics
 - [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — Model cards, intended use & limitations
 - [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md) — REST API reference
