@@ -8,6 +8,7 @@ const ARCHITECTURES = [
   { id: 'rnn / lstm / bilstm', name: 'Packed RNN / LSTM / Bidirectional LSTM', role: 'Sequential Models', details: 'Word2Vec-initialized 100d embeddings + packed sequences + masked mean pooling + gradient clipping.' },
   { id: 'distilbert', name: 'DistilBERT (distilbert-base-uncased)', role: 'Fine-Tuned Transformer', details: 'AdamW, linear warmup, mixed precision, dynamic padding.' },
   { id: 'sbert', name: 'Sentence-BERT (MiniLM / MPNet)', role: 'Semantic Matching', details: 'Tokenizer-aware chunking + cosine similarity evaluated on STSB val & test splits.' },
+  { id: 'ner', name: 'Deterministic Skill Taxonomy & Regex Extractor', role: 'Entity Extraction (No Trained NER)', details: 'O*NET-aligned skill dictionary with alias normalization plus regex degree, certification, and experience extractors.' },
 ];
 
 export default function ModelLabPage() {
@@ -38,7 +39,9 @@ export default function ModelLabPage() {
           {status.artifacts_loaded ? <CheckCircle2 className="w-5 h-5 mt-0.5" /> : <AlertCircle className="w-5 h-5 mt-0.5" />}
           <div className="text-sm space-y-1">
             <div className="font-bold">
-              Training Status: {status.training_status || 'NOT_TRAINED'} · Artifacts: {status.artifacts_loaded ? `LOADED (v${status.model_version})` : 'NOT YET LOADED'}
+              Training Status: {status.training_status || 'NOT_TRAINED'}
+              {status.is_smoke_artifact && ' (Smoke Run — Not Final Full-Training Results)'}
+              {' · '}Artifacts: {status.artifacts_loaded ? `LOADED (v${status.model_version})` : 'NOT YET LOADED'}
             </div>
             <div>
               Active Semantic Model: <strong>{activeSemantic || 'tfidf-cosine-fallback'}</strong>
