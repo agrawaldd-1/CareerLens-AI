@@ -99,13 +99,14 @@ def main() -> int:
     fp32_size_bytes = os.path.getsize(fp32_onnx_path) + (os.path.getsize(fp32_data_path) if os.path.exists(fp32_data_path) else 0)
     fp32_size_mb = fp32_size_bytes / (1024**2)
 
-    # 2. Dynamic INT8 Quantization (MatMul + Gemm)
+    # 2. Per-channel Dynamic INT8 Quantization (MatMul + Gemm + Gather)
     int8_onnx_path = os.path.join(out_dir, "distilbert_int8.onnx")
     quantize_dynamic(
         model_input=fp32_onnx_path,
         model_output=int8_onnx_path,
         weight_type=QuantType.QInt8,
-        op_types_to_quantize=["MatMul", "Gemm"],
+        op_types_to_quantize=["MatMul", "Gemm", "Gather"],
+        per_channel=True,
     )
     onnx.checker.check_model(int8_onnx_path)
     int8_size_mb = os.path.getsize(int8_onnx_path) / (1024**2)
@@ -120,6 +121,9 @@ def main() -> int:
     sess_opts = ort.SessionOptions()
     sess_opts.intra_op_num_threads = 1
     sess_opts.inter_op_num_threads = 1
+    sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    sess_opts.enable_cpu_mem_arena = False
+    sess_opts.enable_mem_pattern = False
     ort_fp32 = ort.InferenceSession(fp32_onnx_path, sess_options=sess_opts, providers=["CPUExecutionProvider"])
     ort_int8 = ort.InferenceSession(int8_onnx_path, sess_options=sess_opts, providers=["CPUExecutionProvider"])
 
@@ -204,7 +208,7 @@ def main() -> int:
 
     quant_info = {
         "precision": "int8",
-        "method": "onnxruntime_dynamic_quantization_matmul_gemm",
+        "method": "onnxruntime_per_channel_dynamic_quantization_matmul_gemm_gather",
         "original_safetensors_mb": round(orig_size_mb, 3),
         "fp32_onnx_mb": round(fp32_size_mb, 3),
         "int8_onnx_mb": round(int8_size_mb, 3),
@@ -234,10 +238,10 @@ def main() -> int:
 
     light_manifest = {
         "schema_version": 2,
-        "model_version": "1.1.0-lightweight",
+        "model_version": "1.2.0-lightweight",
         "source_model_version": src_manifest.get("model_version", "1.1.0"),
         "training_status": "OPTIMIZED_LIGHTWEIGHT",
-        "model_variant": "distilbert-onnx-int8",
+        "model_variant": "distilbert-onnx-int8-per-channel-gather",
         "quantization": quant_info,
         "champion_models": {
             "classification": "distilbert_onnx_int8",

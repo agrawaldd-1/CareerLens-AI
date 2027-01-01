@@ -26,7 +26,7 @@ def resolve_artifacts_dir(override_dir: Optional[str] = None) -> str:
     return os.path.abspath(os.path.join(BACKEND_DIR, raw))
 
 
-def run_parity_check(artifacts_dir: Optional[str] = None) -> int:
+def run_parity_check(artifacts_dir: Optional[str] = None, profile: Optional[str] = None) -> int:
     resolved_dir = resolve_artifacts_dir(artifacts_dir)
     probes_path = os.path.join(resolved_dir, "parity_probes.json")
 
@@ -35,7 +35,7 @@ def run_parity_check(artifacts_dir: Optional[str] = None) -> int:
         return 1
 
     mgr = ArtifactManager()
-    mgr.load_artifacts(artifacts_dir=resolved_dir)
+    mgr.load_artifacts(artifacts_dir=resolved_dir, profile=profile)
     if not mgr.artifacts_loaded or not mgr.manifest_verified:
         print(f"[FAILED] Artifact verification failed: {mgr.unavailable_reason}")
         return 1
@@ -86,8 +86,9 @@ def run_parity_check(artifacts_dir: Optional[str] = None) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify CareerLens AI notebook/backend inference parity.")
     parser.add_argument("--artifacts-dir", default=None, help="Optional override path to artifacts directory.")
+    parser.add_argument("--profile", default=None, choices=["full", "lightweight"], help="Serving profile.")
     args = parser.parse_args()
-    return run_parity_check(args.artifacts_dir)
+    return run_parity_check(args.artifacts_dir, profile=args.profile)
 
 
 if __name__ == "__main__":
