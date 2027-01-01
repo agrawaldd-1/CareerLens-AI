@@ -38,10 +38,12 @@ backend/artifacts/*
 !backend/artifacts/.gitkeep
 backend/artifacts_smoke/
 backend/artifacts_lightweight/
+backend/artifacts_rejected_gather_int8/
 *.pt
 *.pth
 *.bin
 *.safetensors
+*.onnx
 *.pkl
 *.joblib
 *.zip

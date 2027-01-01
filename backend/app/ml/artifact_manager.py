@@ -36,9 +36,11 @@ EXPECTED_CLASSIFIER_TYPES: Dict[str, str] = {
     "lstm": "pytorch_seq",
     "bilstm": "pytorch_seq",
     "distilbert": "hf_distilbert",
+    "distilbert_onnx_uint8": "onnx_uint8",
     "distilbert_onnx_int8": "onnx_int8",
     "distilbert_onnx_fp32": "onnx_fp32",
 }
+REJECTED_MODEL_VARIANTS = {"distilbert-onnx-int8-per-channel-gather"}
 ALLOWED_TRAINING_STATUSES = {"COMPLETED", "SMOKE_TEST", "OPTIMIZED_LIGHTWEIGHT"}
 EXPECTED_SCHEMA_VERSION = 2
 
@@ -144,6 +146,12 @@ class ArtifactManager:
                     f"Invalid training_status={t_status!r}; allowed: {sorted(ALLOWED_TRAINING_STATUSES)}."
                 )
 
+            variant = manifest.get("model_variant")
+            if variant in REJECTED_MODEL_VARIANTS:
+                raise ValueError(
+                    f"Rejected model_variant={variant!r}: failed validation quality gates and is blocked from deployment."
+                )
+
             checksums: Dict[str, str] = manifest["artifact_checksums"]
             if not isinstance(checksums, dict) or not checksums:
                 raise ValueError("Manifest artifact_checksums must be a non-empty mapping.")
@@ -200,7 +208,7 @@ class ArtifactManager:
                         raise FileNotFoundError(f"DistilBERT missing tokenizer_config.json in {art}")
                     if not (prefix + "vocab.txt" in verified_files or prefix + "tokenizer.json" in verified_files):
                         raise FileNotFoundError(f"DistilBERT missing tokenizer vocab in {art}")
-                elif meta["type"] in ("onnx_int8", "onnx_fp32"):
+                elif meta["type"] in ("onnx_uint8", "onnx_int8", "onnx_fp32"):
                     if art not in verified_files:
                         raise FileNotFoundError(f"ONNX artifact {art} not in verified checksums.")
                     tok_rel = meta.get("tokenizer", "")
@@ -218,7 +226,7 @@ class ArtifactManager:
 
             if active_profile == "lightweight":
                 champ_type = classifiers_map[champ_id]["type"]
-                if champ_type not in ("onnx_int8", "onnx_fp32", "sklearn"):
+                if champ_type not in ("onnx_uint8", "onnx_int8", "onnx_fp32", "sklearn"):
                     raise ValueError(
                         f"Lightweight profile requires ONNX or sklearn champion; got {champ_id} ({champ_type})."
                     )
@@ -348,7 +356,7 @@ class ArtifactManager:
             return []
         raw = list(self.manifest.get("classifiers", {}).keys())
         if self.serving_profile == "lightweight" and "distilbert" not in raw:
-            if "distilbert_onnx_int8" in raw or "distilbert_onnx_fp32" in raw:
+            if any(k in raw for k in ("distilbert_onnx_uint8", "distilbert_onnx_int8", "distilbert_onnx_fp32")):
                 return ["distilbert"]
         return raw
 
@@ -362,7 +370,7 @@ class ArtifactManager:
             return selector
         # Allow 'distilbert' selector in lightweight profile to route to verified ONNX DistilBERT variant
         if selector == "distilbert" and self.serving_profile == "lightweight":
-            for onnx_id in ("distilbert_onnx_int8", "distilbert_onnx_fp32"):
+            for onnx_id in ("distilbert_onnx_uint8", "distilbert_onnx_int8", "distilbert_onnx_fp32"):
                 if onnx_id in classifiers_map:
                     return onnx_id
         raise RuntimeError(
@@ -383,7 +391,7 @@ class ArtifactManager:
         settings = get_settings()
 
         try:
-            if ctype in ("onnx_int8", "onnx_fp32"):
+            if ctype in ("onnx_uint8", "onnx_int8", "onnx_fp32"):
                 from app.ml.onnx_engine import OnnxClassifierSession
 
                 tok_path = self._safe_resolve(self._base_dir, meta["tokenizer"])
@@ -453,7 +461,7 @@ class ArtifactManager:
         ctype = self.manifest["classifiers"][classifier_id]["type"]
 
         try:
-            if ctype in ("onnx_int8", "onnx_fp32"):
+            if ctype in ("onnx_uint8", "onnx_int8", "onnx_fp32"):
                 _, probs = model.predict_logits_and_probs(text)
             elif ctype == "sklearn":
                 vec = self.tfidf.transform([preprocess_for_tfidf(text)])
