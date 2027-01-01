@@ -15,7 +15,7 @@ def _numpy_softmax(logits: np.ndarray) -> np.ndarray:
 
 
 class OnnxClassifierSession:
-    """Thread-bounded CPU ONNX Runtime session + Hugging Face tokenizers.Tokenizer."""
+    """Sequential, memory-bounded CPU ONNX Runtime session + Hugging Face tokenizers.Tokenizer."""
 
     def __init__(
         self,
@@ -24,13 +24,17 @@ class OnnxClassifierSession:
         max_length: int = 512,
         intra_op_threads: int = 1,
         inter_op_threads: int = 1,
-        max_concurrency: int = 2,
+        enable_cpu_mem_arena: bool = False,
+        enable_mem_pattern: bool = False,
+        max_concurrency: int = 1,
+        queue_timeout_seconds: float = 10.0,
     ) -> None:
         import onnxruntime as ort
         from tokenizers import Tokenizer
 
         self.max_length = max_length
         self._semaphore = threading.Semaphore(max_concurrency)
+        self._queue_timeout = queue_timeout_seconds
 
         self.tokenizer = Tokenizer.from_file(tokenizer_json_path)
         if hasattr(self.tokenizer, "enable_truncation"):
@@ -43,6 +47,9 @@ class OnnxClassifierSession:
         sess_opts = ort.SessionOptions()
         sess_opts.intra_op_num_threads = intra_op_threads
         sess_opts.inter_op_num_threads = inter_op_threads
+        sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        sess_opts.enable_cpu_mem_arena = enable_cpu_mem_arena
+        sess_opts.enable_mem_pattern = enable_mem_pattern
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
 
         self.session = ort.InferenceSession(
@@ -65,8 +72,13 @@ class OnnxClassifierSession:
         if "attention_mask" in self._input_names:
             feeds["attention_mask"] = attention_mask
 
-        with self._semaphore:
+        acquired = self._semaphore.acquire(timeout=self._queue_timeout)
+        if not acquired:
+            raise RuntimeError("Inference queue is busy; please retry shortly.")
+        try:
             outputs = self.session.run(None, feeds)
+        finally:
+            self._semaphore.release()
 
         logits = np.asarray(outputs[0][0], dtype=np.float64)
         probs = _numpy_softmax(logits)

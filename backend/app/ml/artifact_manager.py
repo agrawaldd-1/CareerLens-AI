@@ -394,7 +394,10 @@ class ArtifactManager:
                     max_length=max_len,
                     intra_op_threads=settings.onnx_intra_op_threads,
                     inter_op_threads=settings.onnx_inter_op_threads,
+                    enable_cpu_mem_arena=settings.onnx_enable_cpu_mem_arena,
+                    enable_mem_pattern=settings.onnx_enable_mem_pattern,
                     max_concurrency=settings.max_concurrent_inferences,
+                    queue_timeout_seconds=settings.inference_queue_timeout_seconds,
                 )
             elif ctype == "sklearn":
                 model = joblib.load(art_path)

@@ -35,7 +35,10 @@ class Settings(BaseSettings):
 
     onnx_intra_op_threads: int = Field(default=1, ge=1, le=8)
     onnx_inter_op_threads: int = Field(default=1, ge=1, le=4)
-    max_concurrent_inferences: int = Field(default=2, ge=1, le=16)
+    onnx_enable_cpu_mem_arena: bool = Field(default=False)
+    onnx_enable_mem_pattern: bool = Field(default=False)
+    max_concurrent_inferences: int = Field(default=1, ge=1, le=16)
+    inference_queue_timeout_seconds: float = Field(default=10.0, ge=0.1, le=60.0)
 
     # Optional Gemini integration (disabled by default)
     gemini_enabled: bool = Field(default=False)
